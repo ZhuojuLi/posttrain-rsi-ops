@@ -1,0 +1,26 @@
+{
+  "stages": [
+    {
+      "name": "scout",
+      "role": "scout",
+      "cli": "agy",
+      "model": "flash",
+      "prompt": "Use rg -n to locate the target module entrypoints and list exact file:start-end line ranges."
+    },
+    {
+      "name": "implement",
+      "role": "coder",
+      "cli": "codex",
+      "depends_on": ["scout"],
+      "prompt": "Using the scout handoff, implement the requested feature with minimal, well-scoped edits."
+    },
+    {
+      "name": "verify",
+      "role": "verifier",
+      "cli": "agy",
+      "model": "flash",
+      "depends_on": ["implement"],
+      "prompt": "Run the test suite and linters; summarize pass/fail counts and any remaining issues."
+    }
+  ]
+}

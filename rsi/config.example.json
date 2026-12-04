@@ -1,0 +1,93 @@
+{
+  "schema": "posttrain-rsi-ops-workspaces-v1",
+  "repo_root": ".",
+  "runtime_root": "./runtime",
+  "lock_file": "./runtime/.locks/board_build.lock",
+  "paths": {
+    "train_root": "./runtime/train",
+    "train_registry": "./runtime/train/registry.json",
+    "train_runs": "./runtime/train/runs",
+    "train_workspace_root": "./runtime/workspaces/runs",
+    "checkpoint_root": "./runtime/workspaces",
+    "serving_root": "./runtime/serving",
+    "inbox_root": "./runtime/inbox",
+    "approvals_root": "./runtime/approvals",
+    "rsi_root": "./runtime/rsi",
+    "rsi_state": "./runtime/rsi/state.json",
+    "rsi_board_jsonl": "./runtime/rsi/board.jsonl",
+    "rsi_ledger_jsonl": "./runtime/rsi/rsi_ledger.jsonl",
+    "rsi_negative_memory_jsonl": "./runtime/rsi/negative_memory.jsonl",
+    "rsi_champions": "./runtime/rsi/champions.json",
+    "rsi_rounds": "./runtime/rsi/rounds",
+    "rsi_suites": "./runtime/rsi/suites",
+    "rsi_artifacts": "./runtime/rsi/artifacts",
+    "board_private_root": "./runtime/board/private",
+    "board_public_root": "./runtime/board/public",
+    "public_symlink_target": "./runtime/public-export/ops-board",
+    "tensorboard_logdir": "./runtime/tb-runs"
+  },
+  "urls": {
+    "public_master_board": "http://127.0.0.1:8080/board/",
+    "private_master_board_lan": "http://127.0.0.1:8081/",
+    "private_master_board_tailscale": "http://127.0.0.1:8081/",
+    "tensorboard_lan": "http://127.0.0.1:6006/",
+    "tensorboard_tailscale": "http://127.0.0.1:6006/",
+    "eval_endpoint_example": "http://127.0.0.1:8000/v1"
+  },
+  "defaults": {
+    "eval_host": "gpu-node-01",
+    "train_nodes": ["gpu-node-01", "gpu-node-02"]
+  },
+  "ownership": [
+    {
+      "zone": "R/{src,rsi,train-ops,dashboard,skills}/",
+      "sole_writer": "dev",
+      "readers": ["train-ops", "rsi-lead", "dashboard"],
+      "git_tracked": true,
+      "max_file_bytes": 5242880
+    },
+    {
+      "zone": "D/train/",
+      "sole_writer": "train-ops",
+      "readers": ["dashboard", "rsi-lead(ckpt_ready+reserved_gpus)"],
+      "git_tracked": false,
+      "max_status_bytes": 262144,
+      "max_diag_bytes_per_run": 20971520
+    },
+    {
+      "zone": "D/inbox/ & D/approvals/",
+      "sole_writer": "user",
+      "readers": ["rsi-lead", "train-ops", "dashboard"],
+      "git_tracked": false,
+      "max_file_bytes": 1048576
+    },
+    {
+      "zone": "D/rsi/",
+      "sole_writer": "rsi-lead",
+      "readers": ["dashboard", "user"],
+      "git_tracked": false,
+      "max_summary_bytes": 1048576
+    },
+    {
+      "zone": "D/board/{private,public}/",
+      "sole_writer": "dashboard/build_master_board.py",
+      "readers": ["user(private)", "http-public(public)"],
+      "git_tracked": false,
+      "max_public_snapshot_bytes": 1048576,
+      "max_public_dir_bytes": 5242880
+    }
+  ],
+  "cadence_seconds": {
+    "train_ops_poll": 180,
+    "train_ops_stale_after": 900,
+    "rsi_lead_poll": 1200,
+    "rsi_lead_stale_after": 3600,
+    "board_stale_after": 900
+  },
+  "redlines": {
+    "forbidden_hosts": [],
+    "vram_gib": 72.0,
+    "step_time_s": 215.0,
+    "grad_norm_p95": 5.0
+  }
+}

@@ -1,0 +1,13 @@
+FROM python:3.12-slim-bookworm@sha256:d50fb7611f86d04a3b0471b46d7557818d88983fc3136726336b2a4c657aa30b
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /opt/rsi
+COPY rsi/audit_rules.py /opt/rsi/audit_rules.py
+COPY rsi/contract.py /opt/rsi/contract.py
+COPY rsi/sandbox.py /opt/rsi/sandbox.py
+COPY rsi/eval_sanity.py /opt/rsi/eval_sanity.py
+
+USER 1002:1002
+ENTRYPOINT ["python3", "/opt/rsi/eval_sanity.py"]

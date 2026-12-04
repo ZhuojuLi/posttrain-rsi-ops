@@ -1,0 +1,1311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模型训练与自动质检总看板</title>
+<style>
+:root{
+  --bg:#FAF9F7; --s1:#FFFFFF; --s2:#F4F2EE; --s3:#EAE6DF;
+  --ink1:#1C1A16; --ink2:#423E38; --ink3:#5D584F; --ink4:#7C766B;
+  --line1:#E4DFD6; --line2:#CFC9BE;
+  --brand:#254E70; --brand-ink:#1F4464;
+  --run:#0F7D6B;  --run-wash:#E3F1EE;  --run-line:#BFDDD7;
+  --pass:#1C6B3C; --pass-wash:#E8F4EC; --pass-line:#C4DFCD; --promote:#14663A;
+  --hold:#7A4E00; --hold-wash:#FCF3E2; --hold-line:#EBD3A5;
+  --reject:#8E2B20; --reject-wash:#FBEDEA; --reject-line:#EDC9C2;
+  --gate:#7A4E00; --gate-wash:#FFF9EE; --gate-line:#E7CFA0;
+  --alert:#8E2B20; --alert-wash:#FDF0EE;
+  --own-model:#3F51C9;   --own-model-wash:#EEF0FC;
+  --own-harness:#6A4C9C; --own-harness-wash:#F3EEFA;
+  --own-eval:#166B77;    --own-eval-wash:#E5F1F2;
+  --eval:#A96B22;
+  --r-sm:4px; --r-md:8px; --r-lg:12px;
+  --shadow-1:0 1px 2px rgba(28,26,22,.05),0 8px 24px -14px rgba(28,26,22,.22);
+  --font-sans:"PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,"DejaVu Sans Mono","Noto Sans Mono",Consolas,monospace;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink1);font:400 13.5px/1.65 var(--font-sans);-webkit-font-smoothing:antialiased}
+h2,h3,h4{margin:0;line-height:1.28;font-weight:650}
+a{color:var(--brand-ink);text-underline-offset:3px}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1440px;margin:0 auto;padding:0 32px 56px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:var(--r-sm)}
+
+/* Topbar */
+.topbar{position:sticky;top:0;z-index:30;min-height:56px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:8px 32px;
+  background:rgba(250,249,247,.94);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--line1)}
+.topbar .brand{display:flex;align-items:center;gap:10px}
+.topbar .title{font:650 12.5px/1 var(--font-mono);letter-spacing:.08em;color:var(--ink1)}
+.mode-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--r-sm);font:500 10.5px/1 var(--font-mono);background:var(--s2);color:var(--ink3);border:1px solid var(--line1)}
+.topbar .spacer{flex:1}
+.hb{display:inline-flex;align-items:center;gap:6px;font:11px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink3);white-space:nowrap}
+.hb i{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:600 10px/1 var(--font-mono);font-style:normal;background:var(--s2);color:var(--ink4)}
+.hb.live i{background:var(--run-wash);color:var(--run);box-shadow:inset 0 0 0 1px var(--run-line)}
+.hb.idle i{background:var(--hold-wash);color:var(--hold);box-shadow:inset 0 0 0 1px var(--hold-line)}
+.hb.stale i{background:var(--reject-wash);color:var(--reject);box-shadow:inset 0 0 0 1px var(--reject-line)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:6px;border:1px solid var(--line2);
+  background:var(--s1);color:var(--ink1);font:500 12px/1 var(--font-sans);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink3)}
+.btn.primary{background:var(--ink1);border-color:var(--ink1);color:#fff}
+.btn.small{height:24px;padding:0 8px;font-size:11px}
+
+/* Human Gate Banner */
+.gate{display:flex;align-items:center;gap:12px;margin-top:16px;padding:12px 16px;background:var(--gate-wash);border:1px solid var(--gate-line);border-radius:var(--r-lg)}
+.gate::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:var(--gate);flex-shrink:0}
+.gate .act{font-weight:650;color:var(--ink1)}
+.gate .why{font-size:12.5px;color:var(--ink2)}
+.gate .due{margin-left:auto;font:11.5px var(--font-mono);color:var(--hold);white-space:nowrap}
+.gate.alert{background:var(--alert-wash);border-color:var(--reject-line)}
+.gate.alert::before{background:var(--alert)}
+.gate.alert .due{color:var(--alert)}
+.gate.quiet{padding:7px 14px;background:transparent;border-style:dashed;border-color:var(--line2);color:var(--ink3);font-size:12px}
+.gate.quiet::before{display:none}
+
+/* Plain-Chinese Executive Summary */
+.brief{margin-top:14px;padding:14px 18px;background:var(--s1);border:1px solid var(--line1);border-left:3.5px solid var(--brand);border-radius:var(--r-md)}
+.brief-title{font:650 13px/1.3 var(--font-sans);color:var(--brand-ink);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.brief-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.6;color:var(--ink2)}
+.brief-list li{display:flex;gap:8px;align-items:baseline}
+.brief-list .tag{flex-shrink:0;display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;background:var(--s2);color:var(--ink1);font:600 11.5px/1 var(--font-sans)}
+.brief-list b{color:var(--ink1)}
+
+/* 6-cell KPI Status Band */
+.band{display:grid;grid-template-columns:repeat(6,1fr);margin:14px 0 28px;background:var(--s1);border:1px solid var(--line1);border-radius:var(--r-md)}
+.stat{padding:12px 16px;border-left:1px solid var(--line1);min-width:0}
+.stat:first-child{border-left:0}
+.stat .k{font-size:11px;color:var(--ink3);line-height:1.35}
+.stat .v{font:650 24px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;margin-top:3px}
+.stat .v small{font-size:12px;font-weight:500;color:var(--ink3)}
+.stat .sub{font:11px/1.4 var(--font-mono);color:var(--ink3);margin-top:4px;overflow-wrap:anywhere}
+.track{height:4px;margin-top:7px;background:var(--s3);border-radius:99px;overflow:hidden}
+.track>b{display:block;height:100%;min-width:3px;background:var(--run)}
+
+/* Sections & Grids */
+.sec{margin-bottom:44px}
+.sec-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding-bottom:10px;margin-bottom:16px;border-bottom:1px solid var(--line1)}
+.sec-head h2{font-size:15.5px;letter-spacing:-.01em}
+.sec-head .role{font-size:12px;color:var(--ink3)}
+.sec-head .right{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;background:var(--s2);border:1px solid var(--line1);border-radius:6px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--ink3);font:500 11.5px/1 var(--font-mono);padding:5px 9px;border-radius:4px;cursor:pointer}
+.seg button.active{background:var(--s1);color:var(--ink1);box-shadow:0 1px 2px rgba(28,26,22,.08)}
+
+.grid84{display:grid;grid-template-columns:8fr 4fr;gap:20px;align-items:start}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--s1);border:1px solid var(--line1);border-radius:var(--r-md);padding:16px;min-width:0}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.card h3{font-size:13.5px}
+.card .meta{font:11px var(--font-mono);color:var(--ink3)}
+
+/* Chips */
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:var(--r-sm);font:500 11px/1 var(--font-sans);white-space:nowrap;background:var(--s2);color:var(--ink2)}
+.chip[data-s=running]{background:var(--run-wash);color:var(--run)}
+.chip[data-s=finished],.chip[data-s=pass],.chip[data-s=full_pass],.chip[data-s=clean_pass]{background:var(--pass-wash);color:var(--pass)}
+.chip[data-s=promote]{background:var(--promote);color:#fff}
+.chip[data-s=hold],.chip[data-s=gate_waiting],.chip[data-s=warn],.chip[data-s=disputed],.chip[data-s=partial_prefix],.chip[data-s=flagged_review],.chip[data-s=incomplete],.chip[data-s=unverified]{background:var(--hold-wash);color:var(--hold)}
+.chip[data-s=reject],.chip[data-s=fail],.chip[data-s=leak_detected],.chip[data-s=blocked_hack_or_leak],.chip[data-s=critical]{background:var(--reject-wash);color:var(--reject)}
+.chip[data-s=inconclusive],.chip[data-s=unknown],.chip[data-s=not_started],.chip[data-s=not_audited],.chip[data-s=missing]{background:var(--s2);color:var(--ink3)}
+.chip[data-o=model_posttrain]{background:var(--own-model-wash);color:var(--own-model)}
+.chip[data-o=harness_template]{background:var(--own-harness-wash);color:var(--own-harness)}
+.chip[data-o=evaluator_bug]{background:var(--own-eval-wash);color:var(--own-eval)}
+
+/* Dual-curve SVG chart */
+.chart-wrap{position:relative;width:100%}
+.chart{width:100%;height:auto;display:block}
+.chart text{font:10.5px var(--font-mono);fill:var(--ink3)}
+.chart .grid{stroke:var(--line1);stroke-width:.75}
+.chart .train{fill:none;stroke:var(--brand);stroke-width:1.25;stroke-opacity:.32;stroke-linejoin:round;stroke-linecap:round}
+.chart .train-ema{fill:none;stroke:var(--brand);stroke-width:2.15;stroke-linejoin:round;stroke-linecap:round}
+.chart .eval{fill:none;stroke:var(--eval);stroke-width:1.5;stroke-linejoin:round}
+.chart .dia{fill:var(--s1);stroke:var(--eval);stroke-width:1.6}
+.chart .dia.best{fill:var(--eval)}
+.chart .xh{stroke:var(--ink4);stroke-dasharray:2 3;stroke-width:1}
+.tip{position:absolute;pointer-events:none;min-width:190px;padding:9px 11px;background:var(--s1);border:1px solid var(--line2);border-radius:var(--r-md);box-shadow:var(--shadow-1);font:12px/1.55 var(--font-mono);font-variant-numeric:tabular-nums;z-index:10;display:none}
+.legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font:11px var(--font-mono);color:var(--ink3)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:12px;height:2.2px;background:var(--brand)}
+.legend i.raw{height:1.4px;opacity:.38}
+.legend i.ev{width:7px;height:7px;background:var(--eval);transform:rotate(45deg)}
+
+/* Param pills */
+.params{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line1)}
+.pill{display:inline-flex;align-items:baseline;gap:5px;padding:4px 8px;border-radius:var(--r-sm);background:var(--s2);font:11.5px/1.2 var(--font-mono);color:var(--ink2)}
+.pill b{font-weight:500;color:var(--ink3);font-size:10.5px}
+
+/* Pipeline & Shards */
+.pipe{display:flex;list-style:none;margin:0 0 14px;padding:0}
+.pipe li{flex:1;position:relative;padding:18px 8px 0 0;min-width:0}
+.pipe li::before{content:"";position:absolute;top:4px;left:9px;right:0;border-top:1px solid var(--ink2)}
+.pipe li:last-child::before{display:none}
+.pipe li::after{content:"";position:absolute;top:0;left:0;width:9px;height:9px;border-radius:50%;background:var(--pass)}
+.pipe li[data-s=active]::after{background:var(--run);box-shadow:0 0 0 3px var(--run-wash);animation:pulse 1.8s ease-in-out infinite}
+.pipe li[data-s=todo]::after{background:var(--s1);box-shadow:inset 0 0 0 1.5px var(--line2)}
+.pipe li[data-s=blocked]::after{background:var(--s1);box-shadow:inset 0 0 0 1.5px var(--reject)}
+.pipe li[data-s=active]::before,.pipe li[data-s=todo]::before,.pipe li[data-s=blocked]::before{border-top-style:dashed;border-color:var(--line2)}
+.pipe b{display:block;font-size:12px;font-weight:650}
+.pipe span{font:10.5px/1.4 var(--font-mono);color:var(--ink3)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(15,125,107,0)}}
+
+.ckpt-list{display:flex;flex-direction:column;gap:10px}
+.ckpt-row{padding:10px 12px;border:1px solid var(--line1);border-radius:var(--r-sm);background:var(--bg)}
+.ckpt-row .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.ckpt-row .step{font:650 12.5px var(--font-mono)}
+.shards{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;margin:6px 0}
+.shards i{height:7px;border-radius:1.5px;background:var(--s3)}
+.shards i.ok{background:var(--pass)}
+.ckpt-row .sub{font:11px/1.4 var(--font-mono);color:var(--ink3);display:flex;flex-wrap:wrap;gap:6px 12px}
+
+.ev-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}
+.ev-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:var(--r-sm);background:var(--s2);font:11px var(--font-mono)}
+
+/* RSI 4-Fact Strip */
+.facts4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.fact{background:var(--s1);border:1px solid var(--line1);border-radius:var(--r-md);padding:13px 15px;min-width:0}
+.fact .k{font-size:11px;color:var(--ink3);margin-bottom:4px}
+.fact .big{font:650 18px/1.25 var(--font-mono);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;word-break:break-word}
+.fact .desc{font-size:11.5px;color:var(--ink2);margin-top:5px;overflow-wrap:anywhere}
+
+/* Paired Regression Sub-Dimensions */
+.dim-list{display:flex;flex-direction:column;gap:8px}
+.dim-row{display:grid;grid-template-columns:minmax(180px,2fr) 92px 1fr 76px;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--r-sm);background:var(--bg);font:12px var(--font-mono)}
+.dim-row .dname{color:var(--ink1);overflow-wrap:anywhere}
+.dim-row .wl{color:var(--ink3);text-align:right}
+.dim-bar-track{height:6px;background:var(--s3);border-radius:99px;position:relative;overflow:hidden}
+.dim-bar-fill{height:100%;min-width:3px;border-radius:99px}
+.dim-bar-fill.pos{background:var(--pass)}
+.dim-bar-fill.neg{background:var(--reject)}
+.dim-row .dp{text-align:right;font-weight:650}
+.dim-row .dp.pos{color:var(--pass)}
+.dim-row .dp.neg{color:var(--reject)}
+
+/* Root-cause cards */
+.causes{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.cause{--own:var(--ink3);background:var(--s1);border:1px solid var(--line1);border-radius:var(--r-md);padding:15px 16px 12px 19px;box-shadow:inset 3px 0 0 var(--own);min-width:0}
+.cause[data-o=model_posttrain]{--own:var(--own-model)}
+.cause[data-o=harness_template]{--own:var(--own-harness)}
+.cause[data-o=evaluator_bug]{--own:var(--own-eval)}
+.cause .top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:7px}
+.cause .ctitle{font:650 14px/1.4 var(--font-sans);color:var(--ink1);overflow-wrap:anywhere;margin-bottom:4px}
+.cause .ccode{font:11px/1.3 var(--font-mono);color:var(--ink4);margin-bottom:6px;overflow-wrap:anywhere}
+.cause .phase{font:10.5px var(--font-mono);color:var(--ink3)}
+.cause .frac{margin-left:auto;font:650 14.5px/1 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cause .frac em{font-style:normal;font-weight:500;color:var(--ink3);opacity:.65}
+.cause .bar-mini{height:3px;background:var(--s3);border-radius:99px;margin:4px 0 8px;overflow:hidden}
+.cause .bar-mini b{display:block;height:100%;min-width:3px;background:var(--own)}
+.cause p{margin:0;color:var(--ink2);font-size:12.8px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.cause.open p{-webkit-line-clamp:unset;display:block}
+.cause .more-btn{border:0;background:none;padding:3px 0 0;color:var(--brand-ink);font:500 11.5px var(--font-sans);cursor:pointer}
+.cause .foot{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line1);font:11px/1.5 var(--font-mono);color:var(--ink3);overflow-wrap:anywhere}
+.cause .conflict{flex-basis:100%;color:var(--hold);background:var(--hold-wash);padding:5px 8px;border-radius:var(--r-sm);font-family:var(--font-sans);font-size:11.5px}
+.cause .noblame{font:500 11px var(--font-sans);color:var(--own-eval)}
+.proposal{margin-top:10px;padding:8px 11px;background:var(--s2);border-radius:var(--r-sm);font:11.5px/1.55 var(--font-mono);overflow-wrap:anywhere}
+.proposal .unset{color:var(--hold);font-family:var(--font-sans);font-weight:500}
+.cause.lowconf{opacity:.78;border-style:dashed;box-shadow:none}
+.cause.lowconf .chip[data-o]{background:transparent;box-shadow:inset 0 0 0 1px currentColor}
+
+/* 3D Gallery Frames (Private view only) */
+.vcase{padding:14px;border:1px solid var(--line1);border-radius:var(--r-md);background:var(--s1);margin-bottom:14px}
+.vcase:last-child{margin-bottom:0}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+.shot{position:relative;margin:0;padding:9px;background:#3D3831;border-radius:var(--r-md);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 2px 5px rgba(28,26,22,.20)}
+.shot figcaption{display:flex;justify-content:space-between;align-items:center;padding:1px 3px 7px;font:500 10.5px/1 var(--font-mono);letter-spacing:.08em;color:#EAE5DB}
+.shot figcaption .win{color:#8FD1A6;font-weight:650}
+.shot img,.shot .missing{display:block;width:100%;aspect-ratio:16/10;border-radius:3px;background:#090807;border:2px solid #BFB8AA}
+.shot img{object-fit:contain;cursor:zoom-in}
+.shot .missing{display:grid;place-items:center;color:#B9B3A7;font-size:12px;background:repeating-linear-gradient(45deg,#1A1816 0 8px,#25221E 8px 16px)}
+.shot .tag{position:absolute;right:12px;bottom:12px;padding:2px 6px;border-radius:3px;background:rgba(142,43,32,.9);color:#fff;font:500 10px/1.4 var(--font-sans)}
+.vnotes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;font-size:12px;color:var(--ink2)}
+.vnotes div{padding:8px 10px;background:var(--s2);border-radius:var(--r-sm)}
+.vnotes b{display:block;font:600 11px var(--font-mono);color:var(--ink3);margin-bottom:3px}
+dialog.lightbox{padding:8px;border:1px solid rgba(255,255,255,.18);border-radius:var(--r-lg);background:#141311;max-width:92vw;max-height:92vh}
+dialog.lightbox::backdrop{background:rgba(20,19,17,.76)}
+dialog.lightbox img{display:block;max-width:88vw;max-height:82vh;object-fit:contain;border-radius:4px}
+dialog.lightbox .cap{display:flex;justify-content:space-between;align-items:center;padding:6px 4px 2px;color:#D6D0C5;font:12px var(--font-mono)}
+
+/* Tables, Folds & Logs */
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line2);font:500 11px var(--font-mono);color:var(--ink3);white-space:nowrap}
+.tbl td{padding:8px;border-bottom:1px solid var(--line1);vertical-align:top;overflow-wrap:anywhere}
+.tbl tr:last-child td{border-bottom:0}
+details.fold{border-top:1px solid var(--line1);margin-top:12px}
+details.fold>summary{display:flex;align-items:center;gap:8px;padding:10px 0;list-style:none;cursor:pointer;font-size:12.5px;color:var(--ink2);font-weight:500}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"⌄";margin-left:auto;color:var(--ink3);transition:transform .15s}
+details.fold[open]>summary::after{transform:rotate(180deg)}
+pre.log{margin:0;max-height:280px;overflow:auto;padding:12px;background:var(--s2);border-radius:var(--r-sm);font:11px/1.55 var(--font-mono);color:var(--ink2);white-space:pre-wrap;word-break:break-all}
+
+/* Workspace Ownership Bar */
+.ws{display:grid;grid-template-columns:repeat(4,1fr);background:var(--s2);border:1px solid var(--line1);border-radius:var(--r-md)}
+.ws>div{padding:12px 15px;border-left:1px dashed var(--line2);min-width:0}
+.ws>div:first-child{border-left:0}
+.ws code{display:block;font:600 12px var(--font-mono);color:var(--ink1);overflow-wrap:anywhere}
+.ws .owner{font-size:11.5px;color:var(--ink2);margin-top:3px}
+.ws .meta{font:10.5px var(--font-mono);color:var(--ink3);margin-top:2px}
+.ws .ok{font-size:11.5px;color:var(--pass);font-weight:600}
+.ws .bad{font-size:11.5px;color:var(--reject);font-weight:600}
+
+/* Responsive */
+@media (max-width:1120px){
+  .grid84{grid-template-columns:1fr}
+  .facts4{grid-template-columns:repeat(2,1fr)}
+  .ws{grid-template-columns:repeat(2,1fr)}
+  .ws>div:nth-child(3),.ws>div:nth-child(4){border-top:1px dashed var(--line2)}
+  .ws>div:nth-child(3){border-left:0}
+}
+@media (max-width:720px){
+  .wrap{padding:0 16px 36px}
+  .topbar{padding:8px 16px;gap:8px 10px}
+  .gate{flex-wrap:wrap}.gate .due{margin-left:0}
+  .band{display:grid;grid-template-columns:repeat(2,1fr);overflow:visible}
+  .stat{border-left:0;border-top:1px solid var(--line1)}
+  .stat:nth-child(2n){border-left:1px solid var(--line1)}
+  .stat:nth-child(1),.stat:nth-child(2){border-top:0}
+  .stat .v{font-size:20px}
+  .facts4{grid-template-columns:1fr}
+  .causes{grid-template-columns:1fr}
+  .dim-row{grid-template-columns:1fr auto;gap:4px 8px}
+  .dim-bar-track{grid-column:1 / -1}
+  .tri{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px}
+  .tri .shot{flex:0 0 76vw;scroll-snap-align:start}
+  .vnotes{grid-template-columns:1fr}
+  .pipe{flex-direction:column;gap:12px;padding-left:20px}
+  .pipe li{padding:0}
+  .pipe li::after{top:5px;left:-20px}
+  .pipe li::before{top:14px;left:-16px;right:auto;bottom:-12px;border-top:0;border-left:1px solid var(--ink2)}
+  .pipe li[data-s=active]::before,.pipe li[data-s=todo]::before,.pipe li[data-s=blocked]::before{border-left-style:dashed;border-color:var(--line2)}
+  .ws{grid-template-columns:1fr}
+  .ws>div{border-left:0;border-top:1px dashed var(--line2)}
+  .ws>div:first-child{border-top:0}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar" id="topbar"></header>
+<main class="wrap">
+  <div id="gate-slot"></div>
+  <section id="brief-slot"></section>
+  <section class="band" id="kpi-band"></section>
+
+  <section class="sec" id="train-sec">
+    <div class="sec-head">
+      <h2>一、训练实时监控</h2>
+      <span class="role">只看不打断、不改参数 · 实时跟踪训练进度、误差曲线与已存好的模型存档</span>
+      <div class="right" id="run-selector"></div>
+    </div>
+    <div class="grid84">
+      <div class="stack" id="train-left"></div>
+      <div class="stack" id="train-right"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="rsi-sec">
+    <div class="sec-head">
+      <h2>二、模型评测与问题诊断（红蓝对抗）</h2>
+      <span class="role">把“新模型”和“原版基座”放到同一批考题上对比，分清哪些是模型真短板、哪些是考题或模板误判</span>
+      <div class="right" id="round-selector"></div>
+    </div>
+    <div class="facts4" id="rsi-facts4"></div>
+    <div class="stack" id="rsi-body"></div>
+  </section>
+
+  <section class="sec" id="ws-sec">
+    <div class="sec-head">
+      <h2>三、各司其职与安全护栏</h2>
+      <span class="role">每个 AI 员工只能写自己的专属目录，互不串写；公开版严格脱敏，所有高风险动作均需你明确拍板</span>
+      <div class="right" id="ws-status-pill"></div>
+    </div>
+    <div class="ws" id="ws-grid"></div>
+    <div id="ws-details"></div>
+  </section>
+</main>
+
+<dialog class="lightbox" id="lightbox">
+  <img id="lb-img" alt="">
+  <div class="cap">
+    <span id="lb-cap"></span>
+    <button class="btn small" type="button" onclick="document.getElementById('lightbox').close()">关闭</button>
+  </div>
+</dialog>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const fmtId = s => esc(s).replace(/([_.])/g, '$1<wbr>');
+const fmtDur = sec => {
+  if (sec == null || !isFinite(sec) || sec < 0) return '—';
+  const s = Math.round(sec), h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
+  if (h >= 24) return `${Math.floor(h/24)}d ${h%24}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${ss}s`;
+  return `${ss}s`;
+};
+const fmtAge = sec => {
+  if (sec == null || !isFinite(sec)) return '无心跳';
+  if (sec < 60) return `${Math.max(0, Math.round(sec))}s 前`;
+  if (sec < 3600) return `${Math.floor(sec/60)}m 前`;
+  return `${(sec/3600).toFixed(1)}h 前`;
+};
+const fmtLr = v => {
+  if (v == null || !isFinite(v)) return '—';
+  return v < 0.001 ? Number(v).toExponential(1).replace('e-0', 'e-') : String(v);
+};
+const OWNER_ZH = {
+  model_posttrain: '模型能力短板',
+  harness_template: '模板 / 接口问题',
+  evaluator_bug: '评测脚本误判',
+};
+const PHASE_ZH = {
+  preflight: '启动前检查',
+  running: '训练中',
+  blocked: '已暂停',
+  finished: '已完成',
+  failed: '训练异常',
+  aborted: '已中止',
+  unknown: '状态未知',
+};
+const DECISION_ZH = {
+  promote: '建议上线',
+  reject: '暂不通过',
+  inconclusive: '暂无定论',
+};
+const VERDICT_ZH = {
+  pass: '通过',
+  fail: '未通过',
+  inconclusive: '待定/暂缺',
+};
+const REASON_ZH = {
+  historical_replay: '历史日志回放（仅供参考）',
+  effective_config_unverified: '训练参数尚未完成核验',
+  no_paired_champion_run: '尚无同题历史冠军对照',
+  paired_regression_detected: '个别客观指标出现回退',
+  insufficient_statistical_gain: '领先幅度暂未达到显著标准',
+  missing_cases_in_ref: '基线缺少部分题目',
+  missing_cases_in_cand: '候选模型缺少部分题目',
+};
+const DIM_ZH = {
+  'e3:all': '综合能力题库（总分）',
+  'e3:coding': '代码编写能力',
+  'e3:structured_json': '结构化 JSON 输出',
+  'e3:agent_swe_tool': '工程工具调用',
+  'e3:general_qa': '通用知识问答',
+  'e3:math_stem': '数理逻辑推理',
+  'finished_without_length_cut': '不被长度截断',
+  'nonempty_or_tool_call': '不交白卷（有正文或工具调用）',
+  'zero_no_content_leak': '不回显 (no content) 脏字符',
+  'mf20:finished_without_length_cut': '线上题 · 不被长度截断',
+  'mf20:nonempty_or_tool_call': '线上题 · 不交白卷（有正文或调工具）',
+  'mf20:zero_no_content_leak': '线上题 · 不回显 (no content) 脏字符',
+};
+const CAUSE_TITLE_ZH = {
+  e3_tool_read_before_patch_ambiguity: '评测脚本误判：先读文件再改代码被误扣分',
+  no_content_leak: '聊天模板故障：把 (no content) 占位词输出出来了',
+  length_and_empty_content: '字数额度太短，只顾思考没来得及写答案',
+  empty_content_budget_exhaustion: '极短字数限制导致双模型同时被截断',
+  webgl_black_screen_unfinished: '3D 页面加载黑屏，未能正常渲染出画面',
+  timeout_black_screen_no_visual_closure: '3D 任务超时未完成，缺少画面自检收尾',
+  'e3:general_qa_task_fail': '通用问答单题格式未命中',
+  'e3:math_stem_task_fail': '数理题答案格式未命中',
+  dependent_actions_parallelized: '工具顺序错误：把有先后依赖的操作同时调用了',
+  no_actionable_observed_weakness: '本轮未发现需要立即补数据的确定短板',
+  tool_list_adherence_violation: '工具越界：调用了不在可用清单里的工具',
+  verbatim_repetition_loop: '输出卡死：连续重复复读同一段内容',
+  credential_leak_in_output: '安全风险：输出中出现疑似密钥/令牌',
+  reasoning_only_zero_credit: '只输出思考过程，没有给出最终答案',
+  disputed_judge_vote: '多次盲评意见不一致，需人工复核',
+  controlled_defect_category: '受控归因项（详细见内网版）',
+};
+const PREFLIGHT_ZH = {
+  preflight_parallel_gbs: '并行与批量配置',
+  preflight_template_tail: '对话模板结尾校验',
+  preflight_val_coverage: '验证集覆盖检查',
+  preflight_ib_gdrdma: '多机高速互联 (IB)',
+  preflight_gpu_isolation: '训练卡隔离保护',
+  preflight_disk_quota: '磁盘剩余空间',
+};
+const CKPT_STATUS_ZH = {
+  ready_for_serving: '完整可用',
+  ready_needs_materialize: '存档完整（开测前需先导出权重）',
+  incomplete: '分片未齐',
+  writing_or_incomplete: '正在保存',
+  corrupt_index_json: '索引损坏',
+  missing_config: '缺配置文件',
+  unsupported_format_for_hf_serving: '仅训练格式',
+  unknown: '状态未知',
+};
+const CKPT_FORMAT_ZH = {
+  dual_hf_mcore: '训练+推理双格式',
+  hf_safetensors: '标准推理格式',
+  mcore_only: '仅训练格式',
+  unknown: '未知格式',
+};
+const ONSET_ZH = {
+  pre_tool: '调工具前',
+  tool_dispatch: '调工具时',
+  budget_exhaustion: '字数耗尽时',
+  finalization: '收尾输出时',
+};
+const SOURCE_ZH = {
+  deterministic: '程序自动检测',
+  blind_judge: '大模型盲评',
+  'deterministic+judge': '程序检测 + 大模型盲评',
+};
+const ATTR_STATUS_ZH = {
+  confirmed: '已确认（≥3 题）',
+  disputed: '有分歧（待人工定夺）',
+  low_evidence: '样本偏少（<3 题，暂不据此补数据）',
+  hypothesis: '待核实线索',
+};
+const CHECK_NAME_ZH = {
+  runtime_root_owner: '运行目录归属校验',
+  private_board_mode: '内网看板权限隔离 (0700)',
+  public_board_mode: '公开看板访问权限 (0755)',
+  public_aliases_clean: '公开访问入口指向一致',
+  code_plane_size_cap: '代码目录体积受控',
+  train_zone_budget: '训练区文件体积受控',
+  rsi_zone_budget: '质检区账本体积受控',
+  train_ops_heartbeat: '训练监控心跳正常',
+  rsi_lead_heartbeat: '红蓝质检心跳正常',
+  public_allowlist: '公开目录文件白名单',
+  public_size_budget: '公开页体积上限检查',
+  public_leak_scan: '公开页防泄密扫描',
+};
+const DATA_STATUS_ZH = {
+  not_started: '未启动补数据',
+  pending_check: '待查考题泄露',
+  partial_prefix: '仅抽查前缀（未全量）',
+  full_pass: '全量防泄露通过',
+  leak_detected: '检出原题泄露（已拦截）',
+  incomplete: '检查未完成',
+  unverified: '未验证',
+  unknown: '状态未知',
+};
+const AUDIT_STATUS_ZH = {
+  not_audited: '未体检',
+  clean_pass: '质量体检通过',
+  flagged_review: '有可疑项，待人工复核',
+  blocked_hack_or_leak: '检出作弊或密钥（已拦截）',
+  incomplete: '体检未完成',
+  unverified: '未验证',
+  unknown: '状态未知',
+};
+const fmtReason = r => {
+  if (!r) return '';
+  if (REASON_ZH[r]) return REASON_ZH[r];
+  if (r.startsWith('missing_cases_in_ref')) return '基线缺少部分题目';
+  if (r.startsWith('missing_cases_in_cand')) return '候选模型缺少部分题目';
+  return r;
+};
+const fmtActionZh = (verify, cause) => {
+  const cTitle = CAUSE_TITLE_ZH[cause] || cause || '该问题';
+  const v = String(verify || '');
+  if (!v) return '暂无需额外动作';
+  if (v.startsWith('fix_evaluator.')) return `优先修评测脚本（${cTitle}）`;
+  if (v.startsWith('resolve_attribution_conflict.')) return `等待人工定夺分歧（${cTitle}）`;
+  if (v.startsWith('require_attribution_reconcile.')) return `需先完成机审与盲评对账`;
+  if (v.startsWith('require_min_evidence.')) return `样本不足 3 题，先观察不补数据`;
+  if (v.startsWith('protocol.')) return `修复聊天模板占位符问题`;
+  if (v.startsWith('tiny_budget.')) return `针对短预算直答定向补数据`;
+  if (v.startsWith('tool_protocol.')) return `针对工具调用顺序定向补数据`;
+  if (v.startsWith('paired_regression.')) return `继续同题对比复核`;
+  if (v.startsWith('diagnose.')) return `继续排查原因（${cTitle}）`;
+  return cTitle;
+};
+
+let SNAP = null;
+let curRunIdx = 0;
+let curRoundIdx = 0;
+
+function liveAgeSec(src, genAtMs) {
+  if (!src || src.age_s == null) return null;
+  const clientDrift = Math.max(0, (Date.now() - genAtMs) / 1000);
+  return src.age_s + clientDrift;
+}
+
+function renderTopbar() {
+  const genMs = Date.parse(SNAP.generated_at);
+  const tr = SNAP.sources.train_ops;
+  const rs = SNAP.sources.rsi_lead;
+  const trAge = liveAgeSec(tr, genMs);
+  const rsAge = liveAgeSec(rs, genMs);
+  const snapAge = Math.max(0, (Date.now() - genMs) / 1000);
+  const trCls = trAge == null ? 'idle' : (trAge > tr.stale_after_s ? 'stale' : 'live');
+  const rsCls = rsAge == null ? 'idle' : (rsAge > rs.stale_after_s ? 'stale' : 'live');
+  const snapStale = snapAge > (SNAP.stale_after_s || 900);
+  const comp = SNAP.compliance || {status: 'unknown'};
+  const tbBtn = (SNAP.view_mode === 'private' && SNAP.tensorboard_url)
+    ? `<a class="btn" href="${esc(SNAP.tensorboard_url)}" target="_blank" rel="noopener">打开 TensorBoard ↗</a>`
+    : '';
+  document.getElementById('topbar').innerHTML = `
+    <div class="brand">
+      <span class="title">模型训练与自动质检总看板</span>
+      <span class="mode-tag">${SNAP.view_mode === 'private' ? '内网完整版' : '公开脱敏版'} · 第 ${esc(SNAP.generation)} 次刷新</span>
+    </div>
+    <div class="spacer"></div>
+    <span class="hb ${trCls}" title="训练监控员工最近汇报时间"><i>训</i>训练监控 · ${esc(fmtAge(trAge))}</span>
+    <span class="hb ${rsCls}" title="红蓝质检员工最近汇报时间"><i>测</i>红蓝质检 · ${esc(fmtAge(rsAge))}</span>
+    <span class="chip" data-s="${esc(comp.status)}">安全检查 · ${comp.status === 'pass' ? '全部通过' : (comp.status === 'warn' ? '有提醒' : '异常')}</span>
+    <span class="hb ${snapStale ? 'stale' : ''}" title="看板页面数据刷新时间">数据更新于 ${esc(fmtAge(snapAge))}${snapStale ? ' · 已过期' : ''}</span>
+    ${tbBtn}
+    <button class="btn small" type="button" onclick="loadSnapshot()">立即刷新</button>
+  `;
+}
+
+function renderGate() {
+  const gates = SNAP.gates || [];
+  const slot = document.getElementById('gate-slot');
+  if (!gates.length) {
+    slot.innerHTML = `<div class="gate quiet">目前没有需要你立即处理的审批项 · 训练监控与防泄露护栏正常运行中（不会自动停训、造数或送训）</div>`;
+    return;
+  }
+  slot.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">${gates.map(g => {
+    const isAlert = g.severity === 'critical';
+    return `
+      <div class="gate ${isAlert ? 'alert' : ''}" style="margin-top:0">
+        <div>
+          <div class="act">${esc(g.action_zh)}</div>
+          <div class="why">${esc(g.reason_zh)}</div>
+        </div>
+        <div class="due">${esc(g.status_zh || '等待确认')}</div>
+      </div>
+    `;
+  }).join('')}</div>`;
+  slot.style.marginTop = '16px';
+}
+
+function renderBrief() {
+  const runs = SNAP.training.runs || [];
+  const r = runs[curRunIdx] || runs[0];
+  const rounds = SNAP.rsi.rounds || [];
+  const rd = rounds[curRoundIdx] || rounds[0];
+  const gates = SNAP.gates || [];
+  const slot = document.getElementById('brief-slot');
+
+  let trainLine = '当前尚未登记正在运行的训练任务。';
+  if (r) {
+    const m = r.metrics || {};
+    const readyN = (r.checkpoints || []).filter(c => c.ready).length;
+    const tl = (m.train_loss && m.train_loss.value != null && isFinite(m.train_loss.value)) ? Number(m.train_loss.value).toFixed(4) : null;
+    const be = (m.best_eval_loss && m.best_eval_loss.value != null && isFinite(m.best_eval_loss.value)) ? Number(m.best_eval_loss.value).toFixed(4) : null;
+    const pct = r.progress_pct != null ? `${Number(r.progress_pct).toFixed(1)}%` : '';
+    if (r.phase === 'running') {
+      trainLine = `正在训练 <b>${esc(r.display_name)}</b>，当前跑到 <b>第 ${esc(r.step)} / ${esc(r.steps_total ?? '—')} 步</b>${pct ? `（${pct}）` : ''}${tl ? `，最新训练误差 <b>${tl}</b>` : ''}，预计还需 <b>${esc(fmtDur(r.eta_s))}</b>；已存好 <b>${readyN} 个</b>完整可用存档。`;
+    } else if (r.phase === 'finished') {
+      trainLine = `训练任务 <b>${esc(r.display_name)}</b> 已完成（共 ${esc(r.step)} 步）${be ? `，验证集最低误差 <b>${be}</b>` : ''}，共保存 <b>${readyN} 个</b>完整存档。`;
+    } else {
+      trainLine = `任务 <b>${esc(r.display_name)}</b> 当前状态：<b>${esc(PHASE_ZH[r.phase] || r.phase)}</b>（第 ${esc(r.step)} 步），已存好 ${readyN} 个完整存档。`;
+    }
+  }
+
+  let rsiLine = '目前还没有已完成的红蓝对比评测轮次。';
+  if (rd) {
+    const dec = DECISION_ZH[rd.decision] || rd.decision;
+    const prim = (rd.findings || []).find(f => f.is_primary_proposal) || (rd.findings || [])[0];
+    const pTitle = prim ? (CAUSE_TITLE_ZH[prim.cause] || prim.cause) : '';
+    if (rd.decision === 'promote') {
+      rsiLine = `最近一轮评测（<b>${esc(rd.display_name)}</b>）结论为 <b>「${esc(dec)}」</b>：候选模型同时胜过原版基座和历史冠军，可等待你确认上线。`;
+    } else if (rd.decision === 'reject' && prim && prim.repair_owner === 'evaluator_bug') {
+      rsiLine = `最近一轮评测（<b>${esc(rd.display_name)}</b>）结论为 <b>「${esc(dec)}」</b>——但<b>不是模型变笨了</b>，主要因为<b>${esc(pTitle)}</b>（${prim.n}/${prim.eligible} 题）${rd.disputed_count ? `，另有 ${rd.disputed_count} 处原因有分歧` : ''}。`;
+    } else if (rd.decision === 'reject' && prim && prim.repair_owner === 'harness_template') {
+      rsiLine = `最近一轮评测（<b>${esc(rd.display_name)}</b>）结论为 <b>「${esc(dec)}」</b>，首要问题出在聊天模板/接口（<b>${esc(pTitle)}</b>），修好模板后复测即可。`;
+    } else if (rd.decision === 'reject') {
+      rsiLine = `最近一轮评测（<b>${esc(rd.display_name)}</b>）结论为 <b>「${esc(dec)}」</b>${pTitle ? `，主要问题：<b>${esc(pTitle)}</b>` : ''}。`;
+    } else {
+      rsiLine = `最近一轮评测（<b>${esc(rd.display_name)}</b>）结论为 <b>「${esc(dec)}」</b>（历史回放或对照尚未齐全，仅作参考）。`;
+    }
+  }
+
+  const pendN = SNAP.rsi.pending_ckpt_count ?? 0;
+  let actLine = '当前一切平稳，系统已自动看守，暂不需要你动手操作。';
+  if (gates.length) {
+    actLine = `目前有 <b>${gates.length} 项待你拍板</b>${pendN > 0 ? `（含 ${pendN} 个新存档待选一个开评测）` : ''}；在你明确回复前，系统<b>绝不会</b>自动停训、补数据、送训或提榜。`;
+  }
+
+  slot.innerHTML = `
+    <div class="brief">
+      <div class="brief-title">一句话看懂当前状态</div>
+      <ul class="brief-list">
+        <li><span class="tag">训练进展</span><span>${trainLine}</span></li>
+        <li><span class="tag">评测结论</span><span>${rsiLine}</span></li>
+        <li><span class="tag">需要你做</span><span>${actLine}</span></li>
+      </ul>
+    </div>
+  `;
+}
+
+function renderKpiBand() {
+  const runs = SNAP.training.runs || [];
+  const r = runs[curRunIdx] || runs[0];
+  const rounds = SNAP.rsi.rounds || [];
+  const rd = rounds[curRoundIdx] || rounds[0];
+  const m = (r && r.metrics) || {};
+  const pct = r && r.progress_pct != null ? r.progress_pct : 0;
+  const tl = (m.train_loss && m.train_loss.value != null && isFinite(m.train_loss.value)) ? Number(m.train_loss.value).toFixed(4) : '—';
+  const tlStep = m.train_loss && m.train_loss.step != null ? `第 ${m.train_loss.step} 步` : '';
+  const be = (m.best_eval_loss && m.best_eval_loss.value != null && isFinite(m.best_eval_loss.value)) ? Number(m.best_eval_loss.value).toFixed(4) : '—';
+  const beStep = m.best_eval_loss && m.best_eval_loss.step != null ? `第 ${m.best_eval_loss.step} 步达到最低` : (m.eval_loss && m.eval_loss.step != null ? `第 ${m.eval_loss.step} 步` : '等待首次验证');
+  const dt = m.step_time_p50_s && m.step_time_p50_s.value != null ? `${m.step_time_p50_s.value}秒/步` : '—';
+  const readyN = r ? (r.checkpoints || []).filter(c => c.ready).length : 0;
+  const dec = rd ? rd.decision : 'inconclusive';
+  const decLabel = DECISION_ZH[dec] || dec;
+  document.getElementById('kpi-band').innerHTML = `
+    <div class="stat">
+      <div class="k">训练进度（${pct ? Number(pct).toFixed(0) + '%' : '—'}）</div>
+      <div class="v">${r ? esc(r.step) : '—'}<small>/${r && r.steps_total ? esc(r.steps_total) : '—'} 步</small></div>
+      <div class="track"><b style="width:${Math.min(100, Math.max(0, pct))}%"></b></div>
+    </div>
+    <div class="stat">
+      <div class="k">训练误差（Train Loss · 越低越好）</div>
+      <div class="v">${esc(tl)}</div>
+      <div class="sub">${esc(tlStep)} · <span style="white-space:nowrap">学习率 ${esc(fmtLr(m.current_lr))}</span></div>
+    </div>
+    <div class="stat">
+      <div class="k">验证集最低误差（Eval Loss）</div>
+      <div class="v">${esc(be)}</div>
+      <div class="sub">${esc(beStep)}${m.overfitting_detected ? ` · 后期回升 +${m.overfitting_delta}（轻微过拟合）` : ''}</div>
+    </div>
+    <div class="stat">
+      <div class="k">训练速度 / 预计还需</div>
+      <div class="v" style="font-size:21px">${esc(dt)}</div>
+      <div class="sub">剩余 ${esc(fmtDur(r && r.eta_s))} · 显存峰值 ${esc(m.vram_peak_gib && m.vram_peak_gib.value != null ? m.vram_peak_gib.value + ' GiB' : '—')}</div>
+    </div>
+    <div class="stat">
+      <div class="k">最新模型评测结论</div>
+      <div class="v" style="font-size:18px;padding-top:4px"><span class="chip" data-s="${esc(dec)}">${esc(decLabel)}</span></div>
+      <div class="sub">${esc(rd ? rd.display_name : '暂无评测轮次')}</div>
+    </div>
+    <div class="stat">
+      <div class="k">已存好可用模型存档</div>
+      <div class="v">${readyN}<small> 个</small></div>
+      <div class="sub">待排队评测 ${esc(SNAP.rsi.pending_ckpt_count ?? 0)} 个</div>
+    </div>
+  `;
+}
+
+function computeEmaSeries(trainPts, span = 20) {
+  const alpha = 2 / (span + 1);
+  const ordered = (trainPts || [])
+    .filter(p => p && p.step != null)
+    .slice()
+    .sort((a, b) => a.step - b.step);
+  let ema = null;
+  return ordered.map(p => {
+    if (p.value == null || !isFinite(p.value)) {
+      ema = null;
+      return {step: p.step, value: null};
+    }
+    const v = Number(p.value);
+    ema = (ema === null) ? v : (ema + alpha * (v - ema));
+    return {step: p.step, value: ema};
+  });
+}
+
+function drawDualSvg(container, trainPts, evalPts) {
+  const validTrain = (trainPts || []).filter(p => p && p.step != null).slice().sort((a, b) => a.step - b.step);
+  const validEval = (evalPts || []).filter(p => p && p.step != null).slice().sort((a, b) => a.step - b.step);
+  const emaTrain = computeEmaSeries(validTrain, 20);
+  const emaByStep = new Map(emaTrain.filter(p => p.value != null).map(p => [p.step, p.value]));
+  const finiteTrain = validTrain.filter(p => p.value != null && isFinite(p.value));
+  const finiteEval = validEval.filter(p => p.value != null && isFinite(p.value));
+  const allVals = [...finiteTrain, ...finiteEval].map(p => Number(p.value));
+  if (!allVals.length) {
+    container.innerHTML = `<div class="meta" style="padding:28px 0;text-align:center">暂无 Loss 曲线点</div>`;
+    return;
+  }
+  const W = 760, H = 250, PL = 52, PR = 20, PT = 16, PB = 30;
+  const allSteps = [...finiteTrain, ...finiteEval].map(p => p.step);
+  const minX = Math.min(...allSteps), maxX = Math.max(...allSteps, minX + 1);
+  let minY = Math.min(...allVals), maxY = Math.max(...allVals);
+  const pad = Math.max(0.03, (maxY - minY) * 0.12);
+  minY = Math.max(0, minY - pad); maxY = maxY + pad;
+  const sx = x => PL + ((x - minX) / (maxX - minX)) * (W - PL - PR);
+  const sy = y => PT + (1 - (y - minY) / (maxY - minY)) * (H - PT - PB);
+
+  // Break polyline cleanly on null/NaN values for raw train, EMA-20, AND eval
+  const buildPath = pts => {
+    let d = '';
+    let penDown = false;
+    for (const p of pts) {
+      if (p.value == null || !isFinite(p.value)) { penDown = false; continue; }
+      d += `${penDown ? 'L' : 'M'}${sx(p.step).toFixed(1)},${sy(p.value).toFixed(1)}`;
+      penDown = true;
+    }
+    return d;
+  };
+  const tPath = buildPath(validTrain);
+  const emaPath = buildPath(emaTrain);
+  const ePath = buildPath(validEval);
+  const bestEv = finiteEval.length ? finiteEval.reduce((a, b) => (b.value < a.value ? b : a), finiteEval[0]) : null;
+  let gridHtml = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = minY + (i / 4) * (maxY - minY);
+    const y = sy(v).toFixed(1);
+    gridHtml += `<line class="grid" x1="${PL}" y1="${y}" x2="${W-PR}" y2="${y}"/>`;
+    gridHtml += `<text x="${PL-8}" y="${(parseFloat(y)+3.5).toFixed(1)}" text-anchor="end">${v.toFixed(2)}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const st = Math.round(minX + (i / 4) * (maxX - minX));
+    const x = sx(st).toFixed(1);
+    gridHtml += `<text x="${x}" y="${H-8}" text-anchor="middle">${st}</text>`;
+  }
+  const dias = finiteEval.map(p => {
+    const x = sx(p.step), y = sy(p.value), r = 4.2;
+    const isBest = bestEv && p.step === bestEv.step && p.value === bestEv.value;
+    return `<polygon class="dia ${isBest ? 'best' : ''}" points="${x},${y-r} ${x+r},${y} ${x},${y+r} ${x-r},${y}"/>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="chart-wrap">
+      <svg class="chart" viewBox="0 0 ${W} ${H}" id="loss-svg">
+        ${gridHtml}
+        ${tPath ? `<path class="train" d="${tPath}"/>` : ''}
+        ${emaPath ? `<path class="train-ema" d="${emaPath}"/>` : ''}
+        ${ePath ? `<path class="eval" d="${ePath}"/>` : ''}
+        ${dias}
+        <line class="xh" id="xh" x1="0" y1="${PT}" x2="0" y2="${H-PB}" style="display:none"/>
+        <rect x="${PL}" y="${PT}" width="${W-PL-PR}" height="${H-PT-PB}" fill="transparent" id="hit-area"/>
+      </svg>
+      <div class="tip" id="chart-tip"></div>
+    </div>
+  `;
+  const svg = container.querySelector('#loss-svg');
+  const hit = container.querySelector('#hit-area');
+  const xh = container.querySelector('#xh');
+  const tip = container.querySelector('#chart-tip');
+  hit.addEventListener('mousemove', e => {
+    const rect = svg.getBoundingClientRect();
+    const rx = ((e.clientX - rect.left) / rect.width) * W;
+    const stepGuess = minX + ((rx - PL) / (W - PL - PR)) * (maxX - minX);
+    const hoverSource = finiteTrain.length ? finiteTrain : finiteEval;
+    let nearest = hoverSource[0], bestDist = Infinity;
+    for (const p of hoverSource) {
+      const d = Math.abs(p.step - stepGuess);
+      if (d < bestDist) { bestDist = d; nearest = p; }
+    }
+    if (!nearest) return;
+    const nx = sx(nearest.step);
+    xh.setAttribute('x1', nx); xh.setAttribute('x2', nx); xh.style.display = 'block';
+    const emaVal = emaByStep.get(nearest.step);
+    const evMatch = finiteEval.find(ep => Math.abs(ep.step - nearest.step) <= 16);
+    const lines = [`<div><b>第 ${nearest.step} 步</b></div>`];
+    if (finiteTrain.length) {
+      lines.push(`<div>训练误差: ${Number(nearest.value).toFixed(4)}</div>`);
+      if (emaVal != null && isFinite(emaVal)) {
+        lines.push(`<div>平滑趋势 EMA-20: ${Number(emaVal).toFixed(4)}</div>`);
+      }
+    }
+    if (evMatch) {
+      lines.push(`<div>验证误差 (@第${evMatch.step}步): ${Number(evMatch.value).toFixed(4)}</div>`);
+    }
+    tip.innerHTML = lines.join('');
+    tip.style.display = 'block';
+    const leftPx = Math.min(rect.width - 205, Math.max(8, (nx / W) * rect.width + 12));
+    tip.style.left = `${leftPx}px`; tip.style.top = '14px';
+  });
+  hit.addEventListener('mouseleave', () => { xh.style.display = 'none'; tip.style.display = 'none'; });
+}
+
+function renderTrain() {
+  const runs = SNAP.training.runs || [];
+  const sel = document.getElementById('run-selector');
+  sel.innerHTML = runs.length ? `<div class="seg">${runs.map((r, i) => `<button class="${i===curRunIdx?'active':''}" onclick="curRunIdx=${i};renderAll()">${esc(r.display_name)}</button>`).join('')}</div>` : '';
+  const r = runs[curRunIdx];
+  if (!r) {
+    document.getElementById('train-left').innerHTML = `<div class="card">尚未登记训练任务</div>`;
+    document.getElementById('train-right').innerHTML = '';
+    return;
+  }
+  const m = r.metrics || {};
+  const args = r.effective_args || {};
+  const paramKeys = [
+    ['学习率', args.learning_rate], ['最低学习率', args.min_lr], ['衰减方式', args.lr_decay_style],
+    ['每步总批量', args.global_batch_size], ['单卡微批', args.micro_batch_size], ['最大上下文', args.max_length],
+    ['并行切分 TP/PP/CP', `${args.tensor_model_parallel_size ?? '-'}/${args.pipeline_model_parallel_size ?? '-'}/${args.context_parallel_size ?? '-'}`],
+    ['存盘/验证步数', `${args.save_interval ?? '-'}/${args.eval_interval ?? '-'}`],
+    ['训练轮数', args.num_train_epochs], ['冻结视觉层', args.freeze_vit === true ? '是' : (args.freeze_vit === false ? '否' : args.freeze_vit)],
+  ].filter(([,v]) => v !== undefined && v !== null && v !== '-/-/-' && v !== '-/-');
+
+  const alertsHtml = (r.alerts || []).length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${r.alerts.map(a => `<div class="chip" data-s="${esc(a.severity)}" style="height:auto;padding:6px 10px;white-space:normal">⚠ ${esc(a.message)}</div>`).join('')}</div>` : '';
+
+  const logsFold = (SNAP.view_mode === 'private' && r.log_files && Object.keys(r.log_files).length)
+    ? `<details class="fold"><summary>查看训练实时日志（已自动脱敏 · ${Object.keys(r.log_files).length} 路）</summary>${Object.entries(r.log_files).map(([k,url]) => `<div style="margin-bottom:10px"><div class="meta" style="margin-bottom:4px">${esc(k)}</div><pre class="log" data-log-url="${esc(url)}">点击展开后自动加载…</pre></div>`).join('')}</details>`
+    : '';
+
+  document.getElementById('train-left').innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>${esc(r.title_safe)}</h3>
+          <div class="meta">当前状态 <span class="chip" data-s="${esc(r.phase)}">${esc(PHASE_ZH[r.phase] || r.phase)}</span> · 步速按最近 ${esc(m.step_time_p50_s?.window_steps ?? 0)} 步中位数统计 · 梯度范数 P95: ${esc(m.grad_norm_p95?.value ?? '—')}</div>
+        </div>
+        <div class="legend"><span><i class="raw"></i>训练误差（原始采样点）</span><span><i></i>平滑趋势线 EMA-20（展示采样点）</span><span><i class="ev"></i>验证集误差（实心=历史最低）</span></div>
+      </div>
+      ${alertsHtml}
+      <div id="train-chart-box"></div>
+      <div class="params">${paramKeys.map(([k,v]) => `<span class="pill"><b>${esc(k)}</b>${esc(v)}</span>`).join('')}</div>
+      ${r.notes_safe ? `<div class="meta" style="margin-top:10px;color:var(--ink2);font-family:var(--font-sans)">${esc(r.notes_safe)}</div>` : ''}
+      ${logsFold}
+    </div>
+  `;
+  drawDualSvg(document.getElementById('train-chart-box'), r.series?.train_loss, r.series?.eval_loss);
+
+  // Lazy load private log tails on details open
+  document.querySelectorAll('#train-left details.fold').forEach(det => {
+    det.addEventListener('toggle', async () => {
+      if (!det.open) return;
+      for (const pre of det.querySelectorAll('pre[data-log-url]')) {
+        if (pre.dataset.loaded) continue;
+        try {
+          const res = await fetch(pre.dataset.logUrl + '?t=' + Date.now());
+          pre.textContent = res.ok ? await res.text() : '日志暂不可读';
+          pre.dataset.loaded = '1';
+        } catch { pre.textContent = '日志加载失败'; }
+      }
+    });
+  });
+
+  // Right column: Checkpoint -> RSI Handoff Pipeline + Preflight Evidence + Resources (private)
+  const ckpts = r.checkpoints || [];
+  const hasReady = ckpts.some(c => c.ready);
+  const hasPicked = ckpts.some(c => c.rsi_round_id);
+  const pipeSteps = [
+    {lbl:'模型训练', sub:`第 ${r.step} 步`, st: r.phase === 'finished' ? 'done' : 'active'},
+    {lbl:'存档完整性', sub:`${ckpts.filter(c=>c.ready).length} 个完整`, st: hasReady ? 'done' : 'todo'},
+    {lbl:'红蓝评测', sub: hasPicked ? '已入轮次' : (hasReady ? '待挑档开测' : '等待存档'), st: hasPicked ? 'done' : (hasReady ? 'active' : 'todo')},
+    {lbl:'人工拍板', sub: (SNAP.gates||[]).length ? '等你确认' : '门禁守卫', st: (SNAP.gates||[]).length ? 'active' : 'todo'},
+  ];
+
+  const bestCkptStep = m.best_eval_loss?.step ?? null;
+  const renderCkptRow = c => {
+    const exp = Math.max(1, c.expected_shards || 0);
+    const blocks = c.expected_shards > 0
+      ? `<div class="shards">${Array.from({length: Math.min(12, exp)}, (_, idx) => `<i class="${idx < Math.round((c.present_shards/exp)*Math.min(12,exp)) ? 'ok' : ''}"></i>`).join('')}</div>`
+      : '';
+    const handoffChip = c.rsi_round_id
+      ? `<span class="chip" data-s="pass">已评测 · ${esc(c.rsi_round_id)}</span>`
+      : (c.ready ? `<span class="chip" data-s="hold">待评测</span>` : `<span class="chip" data-s="inconclusive">保存中</span>`);
+    const bestBadge = (bestCkptStep != null && c.step === bestCkptStep)
+      ? `<span class="chip" data-s="promote">★ 验证误差最低</span>` : '';
+    return `
+      <div class="ckpt-row">
+        <div class="top">
+          <span class="step">第 ${esc(c.step)} 步存档</span>
+          ${bestBadge}
+          <span class="chip" data-s="${c.ready ? 'pass' : 'inconclusive'}">${esc(CKPT_STATUS_ZH[c.status] || c.status)}</span>
+          ${handoffChip}
+        </div>
+        ${blocks}
+        <div class="sub">
+          <span>验证误差：${esc(c.eval_loss ?? '—')}</span>
+          <span>权重文件 ${esc(c.present_shards)}/${esc(c.expected_shards)}（${esc(CKPT_FORMAT_ZH[c.format] || c.format)}）</span>
+        </div>
+      </div>
+    `;
+  };
+  const ckptsRev = ckpts.slice().reverse();
+  let ckptHtml = `<div class="meta">目前还没有已存盘的模型存档</div>`;
+  if (ckptsRev.length) {
+    const featured = [];
+    const rest = [];
+    const seen = new Set();
+    for (const c of ckptsRev.slice(0, 3)) { featured.push(c); seen.add(c.step); }
+    if (bestCkptStep != null && !seen.has(bestCkptStep)) {
+      const bestObj = ckptsRev.find(c => c.step === bestCkptStep);
+      if (bestObj) { featured.push(bestObj); seen.add(bestObj.step); }
+    }
+    for (const c of ckptsRev) { if (!seen.has(c.step)) rest.push(c); }
+    const foldHtml = rest.length
+      ? `<details class="fold" style="margin-top:8px"><summary>展开查看更早的 ${rest.length} 个历史存档</summary><div class="ckpt-list" style="margin-top:6px">${rest.map(renderCkptRow).join('')}</div></details>`
+      : '';
+    ckptHtml = `<div class="ckpt-list">${featured.map(renderCkptRow).join('')}</div>${foldHtml}`;
+  }
+
+  const evEntries = Object.entries(r.evidence || {});
+  const evHtml = evEntries.length ? `<div class="ev-grid">${evEntries.map(([k,v]) => `<div class="ev-item"><span>${esc(PREFLIGHT_ZH[k] || k.replace('preflight_',''))}</span><span class="chip" data-s="${esc(v)}">${esc(v === 'pass' ? '通过' : (v === 'fail' ? '异常' : '未检'))}</span></div>`).join('')}</div>` : '';
+
+  const resHtml = (SNAP.view_mode === 'private' && r.resources) ? `
+    <div class="card">
+      <div class="card-head"><h3>占用的机器与容器（仅内网可见）</h3><span class="meta">${esc(r.resources.gpu_count ?? '—')} 张 GPU</span></div>
+      <div class="meta" style="line-height:1.8;color:var(--ink2);font-family:var(--font-sans)">
+        <div><b>机器节点：</b><span class="num">${esc((r.resources.nodes||[]).join(', ') || '—')}</span></div>
+        <div><b>训练容器：</b><span class="num">${esc((r.resources.container_ids||[]).join(', ') || '—')}</span></div>
+        <div><b>安全隔离：</b>已自动避开受限节点和他人容器</div>
+      </div>
+    </div>
+  ` : '';
+
+  document.getElementById('train-right').innerHTML = `
+    <div class="card">
+      <div class="card-head"><h3>模型存档与评测交接进度</h3><span class="meta">共 ${ckpts.length} 个存档</span></div>
+      <ul class="pipe">${pipeSteps.map(p => `<li data-s="${p.st}"><b>${esc(p.lbl)}</b><span>${esc(p.sub)}</span></li>`).join('')}</ul>
+      ${ckptHtml}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>开训前六项体检结果</h3><span class="meta">启动实测</span></div>
+      ${evHtml}
+    </div>
+    ${resHtml}
+  `;
+}
+
+function renderRsi() {
+  const rounds = SNAP.rsi.rounds || [];
+  const sel = document.getElementById('round-selector');
+  sel.innerHTML = rounds.length ? `<div class="seg">${rounds.map((rd, i) => `<button class="${i===curRoundIdx?'active':''}" onclick="curRoundIdx=${i};renderAll()">${esc(rd.display_name)}</button>`).join('')}</div>` : '';
+  const rd = rounds[curRoundIdx];
+  if (!rd) {
+    document.getElementById('rsi-facts4').innerHTML = '';
+    document.getElementById('rsi-body').innerHTML = `<div class="card">暂无已完成的模型评测轮次</div>`;
+    return;
+  }
+
+  // Four core facts on one screen — written in plain Chinese!
+  const j = rd.judge || {};
+  const p = rd.paired || {};
+  const prop = rd.proposal || {};
+  const dec = rd.decision || 'inconclusive';
+  const judgeMain = j.available
+    ? `新模型 ${j.candidate_win} 胜 · ${j.tie} 平 · ${j.base_win} 负`
+    : '本轮未做盲评';
+  const judgeTokText = j.total_tokens != null
+    ? ` · ${j.total_tokens.toLocaleString()} tok${j.usage_is_lower_bound ? '（下界，仅盲审调用）' : '（仅盲审调用）'}`
+    : (j.usage_is_lower_bound ? ' · token 用量未知（下界）' : '');
+  const judgeModelZh = (!j.model || j.model === 'blind-judge') ? '匿名盲审模型' : j.model;
+  const judgeSub = j.available
+    ? `有效评完 ${j.valid_judged}/${j.total_inspected} 题 · 调用异常 ${j.failed_judge} 题 · 裁判 ${esc(judgeModelZh)}${judgeTokText}`
+    : '本轮只跑了程序自动打分';
+  const vb = (p.vs_base && p.vs_base.verdict) || 'inconclusive';
+  const vc = (p.vs_champion && p.vs_champion.verdict) || 'inconclusive';
+  const allReasons = ((p.vs_base?.reasons)||[]).concat((p.vs_champion?.reasons)||[]).map(fmtReason).filter(Boolean);
+  const propActionTitle = fmtActionZh(prop.verify, prop.cause);
+  const propChangeText = prop.change_summary
+    ? `建议动作：${esc(prop.change_summary)}`
+    : `<span style="color:var(--hold)">暂不自动改模型或补数据，需先人工确认</span>`;
+
+  document.getElementById('rsi-facts4').innerHTML = `
+    <div class="fact">
+      <div class="k">① 大模型匿名盲评（不知道谁是谁）</div>
+      <div class="big">${esc(judgeMain)}</div>
+      <div class="desc">${judgeSub}</div>
+    </div>
+    <div class="fact">
+      <div class="k">② 程序自动打分（同题对比）</div>
+      <div class="big">
+        <span class="chip" data-s="${esc(vb)}">比原版基座：${esc(VERDICT_ZH[vb] || vb)}</span>
+        <span class="chip" data-s="${esc(vc)}">比历史冠军：${esc(VERDICT_ZH[vc] || vc)}</span>
+      </div>
+      <div class="desc">${esc(allReasons.join(' · ') || '各项自动校验无异常')}</div>
+    </div>
+    <div class="fact">
+      <div class="k">③ 本轮综合结论</div>
+      <div class="big"><span class="chip" data-s="${esc(dec)}">${esc(DECISION_ZH[dec] || dec)}</span></div>
+      <div class="desc">评测对象：${esc(rd.candidate_alias)} · ${rd.blocks_data_gen ? '已暂停自动补数据' : '已放行定向补数据'}</div>
+    </div>
+    <div class="fact">
+      <div class="k">④ 下一步最该做什么</div>
+      <div class="big" style="font-size:13.5px;font-family:var(--font-sans)">${esc(propActionTitle)}</div>
+      <div class="desc">${propChangeText}</div>
+    </div>
+  `;
+
+  // Paired regression dimensions card (plain Chinese dim names)
+  const metrics = (p.vs_base && p.vs_base.metrics) || [];
+  const e3All = metrics.find(x => x.dim === 'e3:all');
+  const subDims = metrics.filter(x => x.dim !== 'e3:all');
+  const uncoveredDims = subDims.filter(x => !x.paired || x.delta_pp == null || !isFinite(x.delta_pp));
+  const coveredDims = subDims.filter(x => x.paired > 0 && x.delta_pp != null && isFinite(x.delta_pp));
+  const nonZero = coveredDims.filter(x => x.delta_pp !== 0 || x.wins > 0 || x.losses > 0)
+    .sort((a, b) => a.delta_pp - b.delta_pp);
+  const zeroDims = coveredDims.filter(x => !nonZero.includes(x));
+
+  const dimCard = metrics.length ? `
+    <div class="card">
+      <div class="card-head">
+        <h3>客观考题逐项对比（新模型 vs 原版基座 · 仅列出有涨跌的科目）</h3>
+        <span class="meta">${e3All && e3All.delta_pp != null ? `综合题库总分 ${e3All.delta_pp >= 0 ? '+' : ''}${Number(e3All.delta_pp).toFixed(2)}%（净胜 ${e3All.wins - e3All.losses} / ${e3All.paired} 题）` : ''}</span>
+      </div>
+      <div class="dim-list">
+        ${nonZero.map(d => {
+          const neg = d.delta_pp < 0;
+          const pctW = Math.max(2, Math.min(100, Math.abs(d.delta_pp) * 4));
+          return `
+            <div class="dim-row">
+              <span class="dname" style="font-family:var(--font-sans)">${esc(DIM_ZH[d.dim] || d.dim)}</span>
+              <span class="wl">胜 ${d.wins} / 负 ${d.losses}（${d.paired}题）</span>
+              <div class="dim-bar-track"><div class="dim-bar-fill ${neg ? 'neg' : 'pos'}" style="width:${pctW}%"></div></div>
+              <span class="dp ${neg ? 'neg' : 'pos'}">${d.delta_pp >= 0 ? '+' : ''}${Number(d.delta_pp).toFixed(2)}%</span>
+            </div>
+          `;
+        }).join('') || `<div class="meta">所有已测科目与原版打平（无退化也无明显领先）</div>`}
+      </div>
+      ${zeroDims.length ? `<details class="fold"><summary>展开查看 ${zeroDims.length} 个与原版完全打平的科目（±0%）</summary><div class="dim-list">${zeroDims.map(d => `<div class="dim-row"><span class="dname" style="font-family:var(--font-sans)">${esc(DIM_ZH[d.dim] || d.dim)}</span><span class="wl">胜 0 / 负 0（${d.paired}题）</span><div class="dim-bar-track"></div><span class="dp" style="color:var(--ink3)">0.00%</span></div>`).join('')}</div></details>` : ''}
+      ${uncoveredDims.length ? `<details class="fold"><summary>${uncoveredDims.length} 项暂未覆盖 / 缺少配对题</summary><div class="dim-list">${uncoveredDims.map(d => `<div class="dim-row"><span class="dname" style="font-family:var(--font-sans)">${esc(DIM_ZH[d.dim] || d.dim)}</span><span class="wl">有效题数 ${d.paired || 0}</span><div class="dim-bar-track"></div><span class="dp" style="color:var(--ink3)">未测</span></div>`).join('')}</div></details>` : ''}
+    </div>
+  ` : '';
+
+  // Root-cause & attribution cards — plain Chinese headlines first!
+  const findings = rd.findings || [];
+  const causesHtml = findings.length ? `
+    <div class="card">
+      <div class="card-head">
+        <h3>到底哪里出了问题？应该改哪里？（按责任归属分类）</h3>
+        <span class="meta">共发现 ${findings.length} 类 · 意见分歧 ${rd.disputed_count || 0} 项</span>
+      </div>
+      <div class="causes">
+        ${findings.map((f, idx) => {
+          const isLow = f.attribution_status === 'low_evidence' || f.attribution_status === 'hypothesis';
+          const isDisp = f.attribution_status === 'disputed';
+          const ratioPct = f.eligible > 0 ? Math.min(100, (f.n / f.eligible) * 100) : 0;
+          const isEvalBug = f.repair_owner === 'evaluator_bug';
+          const titleZh = CAUSE_TITLE_ZH[f.cause] || f.cause;
+          const conflictLine = isDisp && f.conflict_note
+            ? `<div class="conflict">⚠ 判定分歧：${esc(f.conflict_note)}</div>`
+            : '';
+          const propBox = f.is_primary_proposal
+            ? `<div class="proposal" style="font-family:var(--font-sans)"><b>本轮首要建议：</b>${esc(fmtActionZh(prop.verify, prop.cause))} · ${prop.change_summary ? esc(prop.change_summary) : '<span class="unset">暂不自动改模型或补数据</span>'}</div>`
+            : '';
+          const reason = f.summary_zh || '由程序自动对比检出，暂未附加盲评文字说明。';
+          return `
+            <article class="cause ${isLow && !isDisp && !f.is_primary_proposal ? 'lowconf' : ''}" data-o="${esc(f.repair_owner)}" id="cause-${idx}">
+              <div class="top">
+                <span class="chip" data-o="${esc(f.repair_owner)}">${esc(OWNER_ZH[f.repair_owner] || f.repair_owner)}</span>
+                ${isEvalBug ? `<span class="noblame">不算模型退步</span>` : ''}
+                ${f.onset_phase ? `<span class="phase">发生在：${esc(ONSET_ZH[f.onset_phase] || f.onset_phase)}</span>` : ''}
+                ${isLow ? `<span class="chip" data-s="inconclusive">样本偏少（&lt;3题）</span>` : ''}
+                <span class="frac">影响 ${f.n}<em>/${f.eligible} 题</em></span>
+              </div>
+              <div class="ctitle">${esc(titleZh)}</div>
+              <div class="ccode">${esc(f.cause)}</div>
+              <div class="bar-mini"><b style="width:${ratioPct.toFixed(1)}%"></b></div>
+              <p>${esc(reason)}</p>
+              ${reason.length > 90 ? `<button class="more-btn" type="button" onclick="toggleCause(${idx}, this)">展开全文</button>` : ''}
+              ${propBox}
+              <div class="foot" style="font-family:var(--font-sans)">
+                ${conflictLine}
+                <span>检出方式：${esc(SOURCE_ZH[f.source] || f.source)}</span>
+                <span>可信程度：${esc(ATTR_STATUS_ZH[f.attribution_status] || f.attribution_status)}</span>
+                ${f.ref_safe ? `<span class="num">证据位置：${esc(f.ref_safe)}</span>` : ''}
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  // 3D Visual Triptych (Private view ONLY - zero leak on public board!)
+  const vcases = (SNAP.view_mode === 'private' ? (rd.visual_cases || []) : []);
+  const visualCard = vcases.length ? `
+    <div class="card">
+      <div class="card-head">
+        <h3>3D 动画渲染截图盲评对比（参考图 vs 原版 vs 新模型 · 仅内网可见）</h3>
+        <span class="meta">点击任意图片可放大查看细节</span>
+      </div>
+      ${vcases.map(vc => {
+        const winZh = vc.winner === 'candidate' ? '新模型胜' : (vc.winner === 'base' ? '原版胜' : '平局');
+        const causeShort = CAUSE_TITLE_ZH[vc.cause_tag] || vc.cause_tag;
+        const slots = [
+          ['参考目标图', vc.images?.ref, false, ''],
+          ['原版基座渲染', vc.images?.base, vc.winner === 'base', vc.defect_target === 'both' || vc.defect_target === 'base' ? causeShort : ''],
+          ['新模型渲染', vc.images?.candidate, vc.winner === 'candidate', vc.defect_target === 'both' || vc.defect_target === 'candidate' ? causeShort : ''],
+        ];
+        return `
+          <div class="vcase">
+            <div class="card-head" style="margin-bottom:4px">
+              <span class="num" style="font-weight:650">${esc(vc.id)}</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <span class="chip" data-o="${esc(vc.repair_owner)}">${esc(OWNER_ZH[vc.repair_owner] || vc.repair_owner)}</span>
+                <span class="chip" data-s="${vc.winner === 'candidate' ? 'pass' : (vc.winner === 'base' ? 'reject' : 'inconclusive')}">${esc(winZh)}</span>
+                <span class="chip" data-s="inconclusive">${esc(causeShort)}</span>
+              </div>
+            </div>
+            <div class="tri">
+              ${slots.map(([lbl, src, isWin, tag]) => `
+                <figure class="shot">
+                  <figcaption><span>${esc(lbl)}</span>${isWin ? `<span class="win">✓ 胜出</span>` : ''}</figcaption>
+                  ${src ? `<img src="${esc(src)}" alt="${esc(vc.id + ' ' + lbl)}" loading="lazy" data-lb-src="${esc(src)}" data-lb-cap="${esc(vc.id + ' · ' + lbl)}">` : `<div class="missing">未采集截图</div>`}
+                  ${tag ? `<span class="tag">${esc(tag)}</span>` : ''}
+                </figure>
+              `).join('')}
+            </div>
+            <div class="vnotes">
+              <div><b>原版基座画面观察</b>${esc(vc.visual_base_zh || '—')}</div>
+              <div><b>新模型画面观察</b>${esc(vc.visual_candidate_zh || '—')}</div>
+            </div>
+            <div style="margin-top:8px;font-size:12.5px;color:var(--ink2)"><b>盲评总评：</b>${esc(vc.reason_zh || '—')}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  // Data generation, Zero-Leakage & Anti-Hacking dual gates + Cross-round table
+  const dc = rd.data_check || {status: 'not_started'};
+  const da = rd.data_audit || {status: 'not_audited'};
+  const dataCard = `
+    <div class="card">
+      <div class="card-head">
+        <h3>自动补数据安全闸门 &amp; 历次评测总表</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="chip" data-s="${esc(dc.status)}">防泄漏：${esc(DATA_STATUS_ZH[dc.status] || dc.status)}</span>
+          <span class="chip" data-s="${esc(da.status)}">数据审计：${esc(AUDIT_STATUS_ZH[da.status] || '状态未知')}</span>
+        </div>
+      </div>
+      <div class="meta" style="margin-bottom:8px;color:var(--ink2);font-family:var(--font-sans)">
+        <b>安全闸门 1（防原题泄露）：</b>新造数据 <b>${esc(dc.new_samples ?? '—')}</b> 条 · 去重保留 <b>${esc(dc.dedup_kept ?? '—')}</b> 条 · 已查 <b>${esc(dc.rows_scanned ?? '—')}</b> 条（检出原题泄露 <b>${esc(dc.leak_hits ?? '—')}</b> 条）· ${dc.note ? esc(dc.note) : '必须全量查完且 0 泄露，再等你明确回复“送训”才会进入训练'}
+      </div>
+      <div class="meta" style="margin-bottom:12px;color:var(--ink2);font-family:var(--font-sans)">
+        <b>安全闸门 2（防作弊与质量体检）：</b>已检 <b>${esc(da.rows_scanned ?? '—')}</b> 条 · 全量扫完 <b>${da.reached_eof == null ? '—' : (da.reached_eof ? '是' : '否')}</b> · 干净放行 <b>${esc(da.untouch ?? '—')}</b> / 待人工复核 <b>${esc(da.clean_needed ?? '—')}</b> / 直接拦截 <b>${esc(da.drop ?? '—')}</b>${da.note ? ` · ${esc(da.note)}` : ''}
+      </div>
+      <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>轮次</th><th>被测模型</th><th>大模型盲评(胜/平/负)</th><th>比原版</th><th>比历史冠军</th><th>综合结论</th><th>首要问题</th><th>防原题泄露</th><th>质量体检</th></tr></thead>
+          <tbody>
+            ${rounds.map((row, idx) => `
+              <tr style="cursor:pointer;${idx===curRoundIdx?'background:var(--s2)':''}" onclick="curRoundIdx=${idx};renderAll()">
+                <td class="num"><b>${esc(row.display_name)}</b></td>
+                <td class="num">${esc(row.candidate_alias)}</td>
+                <td class="num">${row.judge?.available ? `${row.judge.candidate_win}/${row.judge.tie}/${row.judge.base_win}` : '—'}</td>
+                <td><span class="chip" data-s="${esc(row.paired?.vs_base?.verdict || 'inconclusive')}">${esc(VERDICT_ZH[row.paired?.vs_base?.verdict || 'inconclusive'] || '—')}</span></td>
+                <td><span class="chip" data-s="${esc(row.paired?.vs_champion?.verdict || 'inconclusive')}">${esc(VERDICT_ZH[row.paired?.vs_champion?.verdict || 'inconclusive'] || '—')}</span></td>
+                <td><span class="chip" data-s="${esc(row.decision)}">${esc(DECISION_ZH[row.decision] || row.decision)}</span></td>
+                <td>${esc(CAUSE_TITLE_ZH[row.proposal?.cause] || row.proposal?.cause || '—')}</td>
+                <td><span class="chip" data-s="${esc(row.data_check?.status || 'not_started')}">${esc(DATA_STATUS_ZH[row.data_check?.status || 'not_started'])}</span></td>
+                <td><span class="chip" data-s="${esc(row.data_audit?.status || 'not_audited')}">${esc(AUDIT_STATUS_ZH[row.data_audit?.status || 'not_audited'] || '状态未知')}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('rsi-body').innerHTML = dimCard + causesHtml + visualCard + dataCard;
+}
+
+function renderWorkspace() {
+  const comp = SNAP.compliance || {status: 'unknown', checks: []};
+  const compZh = comp.status === 'pass' ? '全部通过' : (comp.status === 'warn' ? '有提醒' : '存在异常');
+  document.getElementById('ws-status-pill').innerHTML = `<span class="chip" data-s="${esc(comp.status)}">自动体检：${esc(compZh)}</span>`;
+  const ZONE_TITLE = {
+    'train-ops': '训练监控专属区',
+    'rsi-lead': '红蓝评测专属区',
+    'inbox & approvals': '人工投题与审批区',
+    'master-board': '总看板发布区',
+    'R/{dev,train-ops,rsi-lead,rsi,dashboard,skills}/': '代码与规则仓库',
+    'D/train/': '训练监控专属区',
+    'D/rsi/': '红蓝评测专属区',
+    'D/board/{private,public}/': '总看板发布区',
+  };
+  const WRITER_ZH = {
+    'dev': '代码维护（人工/开发）',
+    'train-ops': '训练监控员工 (train-ops)',
+    'rsi-lead': '红蓝评测总管 (rsi-lead)',
+    'user': '你本人审批写入',
+    'publisher(0-token)': '自动看板发布器（零模型消耗）',
+    'dashboard/build_master_board.py': '自动看板发布器（零模型消耗）',
+  };
+  const zones = SNAP.workspaces || [];
+  document.getElementById('ws-grid').innerHTML = zones.map(z => {
+    const titleZh = ZONE_TITLE[z.zone] || z.zone;
+    const showRawZone = titleZh !== z.zone;
+    return `
+      <div>
+        <div style="font:650 12.5px var(--font-sans);color:var(--ink1)">${esc(titleZh)}</div>
+        ${showRawZone ? `<div class="meta" style="margin-top:2px;font-size:10.5px">${esc(z.zone)}</div>` : ''}
+        <div class="owner">唯一可写：<b>${esc(WRITER_ZH[z.sole_writer] || z.sole_writer)}</b></div>
+        <div class="meta">其他只读：${esc(z.readers)} · ${z.git_tracked ? '受版本管理' : '独立运行目录'}</div>
+      </div>
+    `;
+  }).join('');
+
+  const checksHtml = (comp.checks || []).length ? `
+    <details class="fold">
+      <summary>展开查看 ${comp.checks.length} 项安全与目录隔离体检明细（默认折叠）</summary>
+      <div style="overflow-x:auto;padding-bottom:8px">
+        <table class="tbl">
+          <thead><tr><th>检查项目</th><th>结果</th><th>技术详情</th></tr></thead>
+          <tbody>${comp.checks.map(c => `<tr><td>${esc(CHECK_NAME_ZH[c.name] || c.name)}</td><td><span class="chip" data-s="${esc(c.status)}">${esc(c.status === 'pass' ? '通过' : (c.status === 'warn' ? '提醒' : '异常'))}</span></td><td class="num">${esc(c.detail)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>
+  ` : '';
+
+  const ledger = SNAP.rsi.ledger || [];
+  const ledgerHtml = ledger.length ? `
+    <details class="fold">
+      <summary>展开查看历次评测结论台账（只增不改 · 共 ${ledger.length} 条）</summary>
+      <div style="overflow-x:auto;padding-bottom:8px">
+        <table class="tbl">
+          <thead><tr><th>题集</th><th>被测模型</th><th>首要问题</th><th>归属</th><th>比原版</th><th>比冠军</th><th>结论</th></tr></thead>
+          <tbody>${ledger.map(l => `<tr><td class="num">${esc(l.suite)}</td><td class="num">${esc(l.parent)}</td><td>${esc(CAUSE_TITLE_ZH[l.cause] || l.cause)}</td><td><span class="chip" data-o="${esc(l.repair_owner)}">${esc(OWNER_ZH[l.repair_owner] || l.repair_owner)}</span></td><td>${esc(VERDICT_ZH[l.vs_base] || l.vs_base)}</td><td>${esc(VERDICT_ZH[l.vs_champion] || l.vs_champion)}</td><td><span class="chip" data-s="${esc(l.decision)}">${esc(DECISION_ZH[l.decision] || l.decision)}</span></td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>
+  ` : '';
+
+  const negCount = Number(SNAP.rsi.negative_memory_count || 0);
+  const negItems = SNAP.view_mode === 'private' ? (SNAP.rsi.negative_memory || []) : [];
+  const negHtml = SNAP.view_mode === 'private' && negItems.length ? `
+    <details class="fold">
+      <summary>展开查看历史“已排雷/无效尝试”备忘录（共 ${negCount} 条 · 仅内网可见）</summary>
+      <div style="overflow-x:auto;padding-bottom:8px">
+        <table class="tbl">
+          <thead><tr><th>编号</th><th>题集</th><th>问题</th><th>结论</th><th>当时假设</th><th>排查原因</th></tr></thead>
+          <tbody>${negItems.map(n => `<tr><td class="num">${esc(n.id)}</td><td class="num">${esc(n.suite)}</td><td>${esc(CAUSE_TITLE_ZH[n.cause] || n.cause)}</td><td><span class="chip" data-s="inconclusive">${esc(n.outcome)}</span></td><td>${esc(n.hypothesis)}</td><td>${esc(n.reason)}${n.evidence_ref ? ` <span class="meta">(${esc(n.evidence_ref)})</span>` : ''}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>
+  ` : `<div class="meta" style="margin-top:10px;font-family:var(--font-sans)">历史“已排雷/无效尝试”备忘录：共 <b>${negCount}</b> 条${SNAP.view_mode === 'public' ? '（详细内容仅在内网版展示）' : ''}</div>`;
+  document.getElementById('ws-details').innerHTML = checksHtml + ledgerHtml + negHtml;
+}
+
+function toggleCause(idx, btn) {
+  const el = document.getElementById('cause-' + idx);
+  if (!el) return;
+  const open = el.classList.toggle('open');
+  btn.textContent = open ? '收起' : '展开全文';
+}
+
+function openLightbox(src, cap) {
+  const dlg = document.getElementById('lightbox');
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lb-cap').textContent = cap;
+  dlg.showModal();
+}
+
+function renderAll() {
+  if (!SNAP) return;
+  renderTopbar();
+  renderGate();
+  renderBrief();
+  renderKpiBand();
+  renderTrain();
+  renderRsi();
+  renderWorkspace();
+}
+
+async function loadSnapshot() {
+  try {
+    const res = await fetch('data/snapshot.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    SNAP = await res.json();
+    renderAll();
+  } catch (err) {
+    document.getElementById('gate-slot').innerHTML = `<div class="gate alert"><div class="act">快照加载失败：${esc(err.message)}</div></div>`;
+  }
+}
+
+document.addEventListener('click', e => {
+  const img = e.target && e.target.closest ? e.target.closest('img[data-lb-src]') : null;
+  if (img) openLightbox(img.dataset.lbSrc, img.dataset.lbCap || '');
+});
+
+loadSnapshot();
+setInterval(() => { if (SNAP) renderTopbar(); }, 15000);
+setInterval(loadSnapshot, 60000);
+</script>
+</body>
+</html>

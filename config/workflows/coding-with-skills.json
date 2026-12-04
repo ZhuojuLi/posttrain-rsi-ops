@@ -1,0 +1,24 @@
+{
+  "project": "example-posttrain-project",
+  "skills": ["agentfork"],
+  "stages": [
+    {
+      "name": "scout",
+      "role": "scout",
+      "readonly": true,
+      "prompt": "Locate the dataset builder entrypoints, token accounting logic, and unit tests with exact file:line ranges."
+    },
+    {
+      "name": "implement",
+      "role": "coder",
+      "depends_on": ["scout"],
+      "prompt": "Implement the requested data cleaning check following the mounted skill and project decisions."
+    },
+    {
+      "name": "verify",
+      "role": "verifier",
+      "depends_on": ["implement"],
+      "prompt": "Run the test suite and report exact pass/fail counts plus any remaining gaps."
+    }
+  ]
+}

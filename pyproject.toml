@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "posttrain-rsi-ops"
+version = "0.3.0"
+description = "Post-training automated RSI loop (data gates, self-describing run ops, TensorBoard checkpoint selection, parity-locked eval & return audit), zero-dependency Brain/Worker orchestration (AgentFork), and a zero-token ops control plane."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+visual = ["Pillow>=10", "matplotlib>=3.8"]
+
+[project.scripts]
+agentfork = "agentfork.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

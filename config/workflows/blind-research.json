@@ -1,0 +1,25 @@
+{
+  "stages": [
+    {
+      "name": "researcher-1",
+      "role": "researcher_a",
+      "blind": true,
+      "readonly": true,
+      "prompt": "Independently investigate the target architecture question using primary sources only. Separate verified facts from extrapolations."
+    },
+    {
+      "name": "researcher-2",
+      "role": "researcher_b",
+      "blind": true,
+      "readonly": true,
+      "prompt": "Independently investigate the target architecture question using primary sources only. Separate verified facts from extrapolations."
+    },
+    {
+      "name": "synthesize",
+      "role": "synthesizer",
+      "readonly": true,
+      "depends_on": ["researcher-1", "researcher-2"],
+      "prompt": "Synthesize both independent reports. Highlight consensus, explicit disagreements, unique evidence, and falsifiable next steps."
+    }
+  ]
+}

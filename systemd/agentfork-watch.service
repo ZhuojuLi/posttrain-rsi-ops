@@ -1,0 +1,6 @@
+[Unit]
+Description=AgentFork zero-token multi-CLI token & context watchdog
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agentfork watch
