@@ -1,6 +1,6 @@
 # posttrain-rsi-ops
 
-面向大模型后训练（SFT / DPO / GRPO）工程落地的 **自动化 RSI（Recursive Self-Improvement）四环闭环流水线**、零第三方依赖 **Brain/Worker 多 CLI 编排与零 Token 护栏内核（`agentfork`）**，以及 **单写者双投影零 Token 运维控制面**。
+面向大模型后训练（SFT / DPO / GRPO）工程落地的 **全链路数据制备与自动化 RSI（Recursive Self-Improvement）闭环平台**：涵盖**上游原始题库精炼与差距驱动造数（`skills/`）**、**四环 RSI 门禁/选点/评测/归因引擎（`rsi/` + `train-ops/`）**、零第三方依赖 **Brain/Worker 多 CLI 编排与零 Token 护栏（`agentfork`）**，以及 **单写者双投影零 Token 运维控制面**。
 
 > 主页与完整演进主线：[zhuojuli.github.io](https://zhuojuli.github.io/)
 
@@ -14,12 +14,23 @@
 
 ```mermaid
 flowchart TD
+  subgraph DATA["零、上游数据精炼与差距蒸馏闭环 (skills/)"]
+    REFINERY["code-corpus-sft-refinery<br/>沙盒清洗 · 1x 扫题 · 多模型筛毒 · SSE 蒸馏 · 门控导出"]
+    GAPLOOP["sft-gap-distill-loop<br/>75/25 物理盲测切池 · B01/B10 诊断 · 插件合成 · 盲测放行"]
+    MIX["base-preserving-sft-mix + swift-megatron-sft<br/>监督 token 混配 · 并行/模板测长 · 稳态监控"]
+    REFINERY --> MIX
+    GAPLOOP --> MIX
+  end
+
   subgraph RSI["一、后训练四环 RSI 闭环 (rsi/ + train-ops/)"]
     R1["Ring 1 · 训前三道数据门禁<br/>red.py check-leak · audit_rules.py<br/>swift_data_gate.py · data_qa_harness.py"] --> R2["Ring 2 · 自描述训练目录与值守<br/>init_train_run.py · sync_train_status.py<br/>registry.py · watch_trigger.py"]
     R2 -->|"Run 终态单次触发"| R3["Ring 3 · 0-GPU 选点 · 同口径评测 · 盲审<br/>ckpt_selector.py · eval_runner.py<br/>eval_compare.py · eval_sanity.py"]
     R3 --> R4["Ring 4 · 回传拆解与红蓝对抗提案<br/>return_audit.py · red.py · blue.py<br/>contract.py (4-file schema + ledger)"]
     R4 -->|"forbidden_keys.json + 定向规格"| R1
   end
+
+  MIX --> R1
+  R4 -->|"确认模型短板 -> 定向精炼/造数"| DATA
 
   subgraph FORK["二、Brain/Worker 编排与 0-Token 护栏 (src/agentfork/)"]
     TRIAGE["triage.py (Small/Medium/Large)"] --> ORCH["orchestrator.py + skills.py<br/>DAG 调度 · 按阶段挂载 Skill/Decisions"]
@@ -48,9 +59,10 @@ flowchart TD
 | `train-ops/scripts/` | **自描述训练目录与 0-Token 值守**：`init_train_run.py` 创建规范化 `run_manifest.json` 目录合同；`sync_train_status.py` 只读校验分片完整性、原子产出 `status.json` 与不可变 `ckpt_ready/<step>.json` |
 | `src/agentfork/` | **零依赖 Brain/Worker 编排与 0-Token 护栏**（基于 MIT 协议的 [`aprilvkuo/AgentFork`](https://github.com/aprilvkuo/AgentFork) 扩展）：任务体量自动分流（`core/triage.py`）、DAG 编排与阶段性 Skill / `decisions.md` 注入（`core/orchestrator.py` / `core/skills.py`）、多模型并行盲研与离线验收门禁（`workflows/blind_research.py`）、跨 `agy / claude / codex / pi` 审计（`core/auditor.py`）及可插拔零 Token 护栏（`guards/secret_guard.py` / `guards/scope_guard.py` / `core/context_guard.py`） |
 | `dashboard/` | **零 Token 运维控制面**：单写者双视图总看板（`build_master_board.py` / `template.html`，私有 `0700` 全量 + 公开 `0755` 严白名单）、构建前后双次防泄露与体积/权限校验（`validate_workspaces.py`）、周期刷新守护进程（`refresh_loop.py`）与本地固定端口预览中心（`local_preview_hub.py`） |
-| `config/` · `rules/` · `skills/` · `systemd/` | 声明式工作流模板（`coding-with-skills.json`、`blind-research.json`）、默认配置模板（`agentfork.example.json`、`rsi/config.example.json`）、Brain/Worker 协作规范（`rules/brain-worker.md`）、`skills/agentfork/SKILL.md` 与 5 分钟 `systemd --user` 看门狗定时器 |
+| `skills/`（核心后训练闭环与方法论 Skill） | • [code-corpus-sft-refinery](skills/code-corpus-sft-refinery/SKILL.md)：10K–100K 噪声代码题库精炼闭环（隔离沙盒清洗、学生 1× SSE 扫题、多模型关思考筛毒/捞回、高思考 SSE 蒸馏、跨家族独立验收与品牌/前言门控三分流导出）<br>• [sft-gap-distill-loop](skills/sft-gap-distill-loop/SKILL.md)：跨领域 6 步差距驱动蒸馏闭环（75/25 物理锁定盲测切池、`B01/B10` 截断/硬伤归因、插件化合成与 ZPD 筛选、五重质检与盲测 A/B 放行）<br>• [base-preserving-sft-mix](skills/base-preserving-sft-mix/SKILL.md) & [swift-megatron-sft](skills/swift-megatron-sft/SKILL.md)：保基座监督 token 混配、`ms-swift 4.5.2/4.6.1` 契约、多机并行与稳态监控脚本（`monitor_megatron_sft.py` / `mcore_gdn_cuda_conv1d_plugin.py`）<br>• [root-cause-forensics](skills/root-cause-forensics/SKILL.md) & [agentfork](skills/agentfork/SKILL.md)：取证式 7 步根因定位（`session_autopsy.py` / `visual_metrics.py`）与 Brain/Worker 派单规范 |
+| `config/` · `rules/` · `systemd/` | 声明式工作流模板（`coding-with-skills.json`、`blind-research.json`）、默认配置模板（`agentfork.example.json`、`rsi/config.example.json`）、Brain/Worker 协作规范（`rules/brain-worker.md`）与 5 分钟 `systemd --user` 看门狗定时器 |
 | `docs/` | [架构、单写者分区合同与安全门禁详解](docs/ARCHITECTURE.md) |
-| `tests/` | **15 套离线回归测试套件（83 passed）**：覆盖全部 RSI 契约/反作弊/门禁/选点/评测/回传拆解逻辑、`agentfork` 编排/护栏/盲研/适配器以及双投影防泄露回滚机制 |
+| `tests/` | **17 套离线回归测试套件（92 passed）**：覆盖 RSI 四环契约/反作弊/门禁/选点/评测/回传拆解、`code-corpus-sft-refinery` 与 `sft-gap-distill-loop` 数据精炼/盲测隔离/导出逻辑、`agentfork` 编排/护栏/盲研/适配器以及双投影防泄露回滚机制 |
 
 ---
 
@@ -85,6 +97,10 @@ python3 rsi/eval_compare.py --self-test
 
 # 5) 回传样本两段式拆解（Stage 1 0-Token 确定性解析与零泄露指纹锁盘）
 python3 rsi/return_audit.py --help
+
+# 6) 上游原始代码题库精炼 & 差距驱动造数闭环
+python3 skills/code-corpus-sft-refinery/scripts/validate_code_corpus.py --help
+python3 skills/sft-gap-distill-loop/scripts/gap_loop_cli.py --help
 ```
 
 如需将 `agentfork` 安装至 `~/.local/bin/agentfork`（默认隔离模式，不修改全局 CLI 配置）：
@@ -98,10 +114,10 @@ python3 rsi/return_audit.py --help
 
 ## 离线测试验证（无需网络、无需 GPU、零外部 API 调用）
 
-全部 15 套单元测试套件仅使用合成测试夹具与本地临时目录，完全离线可复现：
+全部 17 套单元测试套件仅使用合成测试夹具与本地临时目录，完全离线可复现：
 
 ```bash
-# 全仓 15 套回归测试（83 passed）
+# 全仓 17 套回归测试（92 passed，含 skills/sft-gap-distill-loop/tests）
 PYTHONPATH=src python3 -m pytest -q
 
 # 核心模块内置 CLI 离线自检
@@ -117,7 +133,7 @@ python3 rsi/data_qa_harness.py --self-test
 ## 诚实边界与状态说明
 
 - **已验证产出**：
-  - 训前数据三道门禁（零泄露指纹扫描 + 0-Token 规则反作弊 & `swift_data_gate` + 并发沙盒 Map-Reduce 语义质检）、标准训练目录与分片完整性值守、Run 终态收口触发与 0-GPU TensorBoard 选点、配对符号检验与多角度盲审、双协议回传样本 Stage-1 拆解、`agentfork` 编排与零 Token 护栏，以及双投影看板防泄露与回滚机制均已覆盖完整离线测试（**83 passed**）。
+  - 上游数据生产与精炼（`code-corpus-sft-refinery` 的沙盒清洗 / 严格符号抽取 / 品牌与标签门控导出、`sft-gap-distill-loop` 的 75/25 物理盲测切池与去污放行）、训前数据三道门禁（零泄露指纹扫描 + 0-Token 规则反作弊 & `swift_data_gate` + 并发沙盒 Map-Reduce 语义质检）、标准训练目录与分片完整性值守、Run 终态收口触发与 0-GPU TensorBoard 选点、配对符号检验与多角度盲审、双协议回传样本 Stage-1 拆解、`agentfork` 编排与零 Token 护栏，以及双投影看板防泄露与回滚机制均已覆盖完整离线测试（**92 passed**）。
 - **需要用户按环境对接的边界**：
   - 真实 GPU 起服评测（`rsi/eval_runner.py`）、并发 LLM 语义质检与视觉盲审（`rsi/data_qa_harness.py` / `rsi/eval_compare.py` / `rsi/return_audit.py --deep-review`）以及外部榜单回查，需通过 `.env` / 环境变量注入自定义的 OpenAI 兼容端点、模型镜像、评测脚本适配器与密钥（参见 [.env.example](.env.example)）。
   - 本仓库不自动修改 `champions.json`、不自动提交外部评测榜单、不自动删除中间存档——所有高风险变更均保留人工审批边界。

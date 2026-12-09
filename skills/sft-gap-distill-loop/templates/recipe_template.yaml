@@ -1,0 +1,25 @@
+# Failure-Skeleton SFT Synthesis Recipe Template
+# Generated after Stage 3 (diagnose) and MUST be approved by a human before running Stage 4 (synthesize).
+# Redline: NEVER use raw Drive-75% or Holdout-25% benchmark items (or shallow number-swap paraphrases) as seeds.
+
+recipe_version: "v1"
+domain_name: "my_new_domain"
+target_samples: 2500
+self_replay_rate: 0.08
+global_selection_strategy: "shortest_clean"  # shortest_clean (when B01 truncation >= 45%) | quality
+
+# Map diagnosed B01 failure skeletons -> brand-new external corpora / programmatic generators
+allocations:
+  - stratum: "example_weak_discipline_a"
+    b01_root_cause: "overthinking_truncation"
+    failure_skeleton: "Multi-step mechanistic derivation requiring early convergence without reflection loops"
+    carrier_source: "external_textbook_or_programmatic_engine"
+    recommended_samples: 800
+    trajectory_preference: "shortest_clean"
+
+  - stratum: "example_weak_discipline_b"
+    b01_root_cause: "capability_gap"
+    failure_skeleton: "Fine-grained structured interpretation / multi-constraint synthesis"
+    carrier_source: "programmatic_renderer_or_open_repo"
+    recommended_samples: 700
+    trajectory_preference: "quality"

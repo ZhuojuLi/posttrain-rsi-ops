@@ -1,0 +1,51 @@
+# Domain Pack Configuration Template for sft-gap-distill-loop
+# Copy and adapt this file for ANY new domain (finance, medical, legal, GUI, code, multimodal, etc.)
+
+domain_name: "my_new_domain"
+mode: "without_tools"  # without_tools | with_tools
+
+endpoints:
+  student:
+    # Either specify base_url/model/api_key directly OR point to an env_file (chmod 600, never committed)
+    env_file: "/path/to/.env.student"
+    base_url_env: "BASELINE_BASE_URL"
+    model_env: "BASELINE_MODEL"
+    api_key_env: "BASELINE_API_KEY"
+    price_in_per_m: 0.0
+    price_out_per_m: 0.0
+    max_concurrency: 16
+
+  teacher:
+    env_file: "/path/to/.env.teacher"
+    base_url_env: "TEACHER_BASE_URL"
+    model_env: "TEACHER_MODEL"
+    api_key_env: "TEACHER_API_KEY"
+    price_in_per_m: 0.60
+    price_out_per_m: 2.50
+    max_concurrency: 24
+
+  neutral_judge:
+    # MUST be cross-family from BOTH student and teacher to eliminate self-judge bias!
+    env_file: "/path/to/.env.judge"
+    base_url_env: "LLM_BASE_URL"
+    model_env: "LLM_MODEL"
+    api_key_env: "LLM_API_KEY"
+    price_in_per_m: 0.28
+    price_out_per_m: 0.42
+    max_concurrency: 8
+
+target_student_template:
+  tokenizer_dir: "/path/to/local/student_model"
+  reasoning_effort: "xhigh"   # verify allowed enum in model's chat_template.jinja!
+  max_seq_len: 16384
+
+split_policy:
+  drive_ratio: 0.75           # 75% Drive Pool (diagnosis & failure-skeleton extraction only)
+  holdout_ratio: 0.25         # 25% Locked Local Blind Holdout (chmod a-w; NEVER in synthesis prompts)
+  seed: 20261207
+
+budget_policy:
+  probe_budget_usd: 10.0
+  synthesis_budget_usd: 40.0
+  target_golden_samples: 2500
+  self_replay_ratio: 0.08     # B10 protection anchors (student's own clean correct trajectories)

@@ -1,6 +1,15 @@
 # 架构与状态分区设计（`posttrain-rsi-ops`）
 
-本文档说明仓库内三大子系统（**四环后训练 RSI 闭环**、**`agentfork` Brain/Worker 编排与零 Token 护栏**、**零 Token 运维控制面与双投影看板**）的边界划分、单写者合同、不可变回执机制与安全门禁。
+本文档说明仓库内四大协同层（**上游数据精炼与训练方法论 `skills/`**、**四环后训练 RSI 闭环**、**`agentfork` Brain/Worker 编排与零 Token 护栏**、**零 Token 运维控制面与双投影看板**）的边界划分、单写者合同、不可变回执机制与安全门禁。
+
+---
+
+## 0. 上游数据精炼、造数闭环与取证规范（`skills/`）
+
+1. **[`code-corpus-sft-refinery`](../skills/code-corpus-sft-refinery/SKILL.md)**：面向 10K–100K 已有噪声代码题库的全流程精炼引擎（`validate_code_corpus.py` 沙盒实跑 Label 与前沿清洗 → `sweep_student_sse.py` 多端点流式 1× 扫题 → `exec_and_judge_untruncated.py` 低争抢执行与反引号严格符号抽取 → `screen_toxic_multimodel.py` 多模型关思考毒题筛查与捞回 → `distill_teacher_sse.py` 高思考 SSE 蒸馏 → `verify_and_export_sft.py` 沙盒+跨家族验收与三分流导出）。
+2. **[`sft-gap-distill-loop`](../skills/sft-gap-distill-loop/SKILL.md)**：面向新领域的差距驱动 6 步造数闭环（`gap_loop_cli.py` + `plugin_base.py` + `llm_gateway.py`），强制 75% Drive / 25% `chmod a-w` 物理锁死盲测隔离、`B01/B10` 截断与能力归因、失效骨架换载体合成、五重质检与 25% 盲测 A/B 放行。
+3. **[`base-preserving-sft-mix`](../skills/base-preserving-sft-mix/SKILL.md) & [`swift-megatron-sft`](../skills/swift-megatron-sft/SKILL.md)**：按实际监督 token 核算混合配比、对齐 `ms-swift 4.5.2/4.6.1` 契约与 `disable_ignore_empty_think=False` 掩码规范、多机并行微批核算与 `monitor_megatron_sft.py` 稳态监控。
+4. **[`root-cause-forensics`](../skills/root-cause-forensics/SKILL.md)**：7 步取证式根因定位方法论（`session_autopsy.py` + `visual_metrics.py`）与 L1–L4 反事实证真协议。
 
 ---
 

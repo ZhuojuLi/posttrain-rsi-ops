@@ -1,0 +1,49 @@
+# Example Domain Pack: 3-Track Without-Tools SFT Synthesis
+domain_name: "example_3track_without_tools"
+mode: "without_tools"
+
+endpoints:
+  student:
+    # Point to your dedicated student vLLM/SGLang OpenAI-compatible env file (chmod 600, never committed)
+    env_file: "/path/to/.env.student"
+    base_url_env: "BASELINE_BASE_URL"
+    model_env: "BASELINE_MODEL"
+    api_key_env: "BASELINE_API_KEY"
+    price_in_per_m: 0.0
+    price_out_per_m: 0.0
+    max_concurrency: 16
+
+  teacher:
+    env_file: "/path/to/.env.teacher"
+    base_url_env: "TEACHER_BASE_URL"
+    model_env: "TEACHER_MODEL"
+    api_key_env: "TEACHER_API_KEY"
+    price_in_per_m: 0.60
+    price_out_per_m: 2.50
+    max_concurrency: 24
+
+  neutral_judge:
+    # Cross-family neutral judge endpoint (distinct from both student and teacher)
+    env_file: "/path/to/.env.judge"
+    base_url_env: "LLM_BASE_URL"
+    model: "deepseek-v4.1-flash-1017"
+    api_key_env: "LLM_API_KEY"
+    price_in_per_m: 0.28
+    price_out_per_m: 0.42
+    max_concurrency: 8
+
+target_student_template:
+  tokenizer_dir: "/path/to/local/student_model"
+  reasoning_effort: "xhigh"   # verify allowed enum in model's chat_template.jinja
+  max_seq_len: 16384
+
+split_policy:
+  drive_ratio: 0.75
+  holdout_ratio: 0.25
+  seed: 20261207
+
+budget_policy:
+  probe_budget_usd: 10.0
+  synthesis_budget_usd: 40.0
+  target_golden_samples: 2500
+  self_replay_ratio: 0.08
