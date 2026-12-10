@@ -31,10 +31,11 @@ flowchart TD
   subgraph S3["总控枢纽 · posttrain-closed-loop（跨领域与多模态自动化闭环）"]
     C0["Stage 0 · decontaminate_v2.py 防污染防火墙<br/>豁免矩阵/import 误报 · 原生解析多模态块 · 冻结 Proxy-Dev"] --> C05["Stage 0.5 · 沙盒静态预筛 + ppl_anomaly_prescreen.py<br/>带思考零生成 PPL 二维分桶选样排雷（绝不一刀切删短答）"]
     C05 --> C1["Stage 1/2 · 去图盲测筛捷径 + 选择题剥选项升维<br/>typed_verifier.py 十类规则/CAS/Rubric + <1% 负对照"]
-    C1 --> C2["Stage 3 · partition_and_d2_curate.py 崩溃自愈分流<br/>k=16 二项检验去猜中 · UUID 哈希零重叠切分"]
+    C1 --> C15["Stage 2.5 · universal_taxonomy_mapper.py 三轴多标签归因<br/>C1..C6 原子能力 × 学科/模态 × M1..M4 (0.0pp 顺序零漂移)"]
+    C15 --> C2["Stage 3 · partition_and_d2_curate.py 崩溃自愈分流<br/>k=16 二项检验去猜中 · UUID 哈希零重叠切分"]
     C2 -->|"4/4 简单题 <=10%"| C3["D² 向量多样性压舱石<br/>TV < 0.043 + SHA256 回放锁死"]
-    C2 -->|"1-3/4 黄金边界题"| C4["50% 最短自洽原生轨迹进 SFT<br/>50% 零重叠高方差题池进 RLVR"]
-    C2 -->|"0/4 全错死区题"| C5["强教师闭卷盲解清毒 (~33% 错标剔除)<br/>Arm A v2 原理卡/读图清单抢救回 SFT"]
+    C2 -->|"1-3/4 黄金边界题"| C4["50% 最短自洽原生轨迹进 SFT<br/>50% 零重叠高方差题池进 RLVR<br/>同题截断废片零成本配 Stop-DPO"]
+    C2 -->|"0/4 全错死区题"| C5["强教师闭卷盲解清毒 (断网则零自偏见隔离)<br/>Arm A v2 原理卡 + 4 层零痕迹门禁 & Stop-DPO"]
     C3 --> C6["swift_prep_and_audit.py 训前保命闸<br/>65K 安全思考上限 · NFC · 禁裸短答 PPL 误杀"]
     C4 --> C6
     C5 --> C6
@@ -48,11 +49,11 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | [**`code-corpus-sft-refinery`**](../skills/code-corpus-sft-refinery/SKILL.md) | **老矿精炼与绝症抢救厂** | 手头有几万道开源/合成老代码题，但参考代码近半有 Bug、题面带合成废话、还有一批“学生和强老师都做不对”的硬骨头。 | 经真 Tokenizer 核验的纯净 Thinking SFT 主集 + 品牌词回收样本 + 6 门控零泄密双错抢救集 |
 | [**`exec-assert-code-synth`**](../skills/exec-assert-code-synth/SKILL.md) | **自带电子秤的新题造题厂** | 老题库挖干了、稀缺科学计算库覆盖不足，且不想要“大模型裁判看心情打分”的噪声，想要 100% 确定性的代码单测。 | 良率 ~49.5% 的可执行 `assert` 新题库 + `5:1` 混配训练集 + 同目录模块隔离 `verifier.py` |
-| [**`posttrain-closed-loop`**](../skills/posttrain-closed-loop/SKILL.md) | **跨学科与多模态分拣总控** | 扩展到数理化生、人文高难推理（HLE）、多模态读图与开放简答后，如何防泄题、防假单测、防 SFT 与 RLVR 撞题、防预处理毁掉思维链？ | 零重叠 `dataset_sft` + 高方差 `dataset_rlvr` + 冻结 `proxy_dev` + `<1%` 误放率 `typed_verifier` |
+| [**`posttrain-closed-loop`**](../skills/posttrain-closed-loop/SKILL.md) | **跨学科与多模态分拣总控** | 扩展到数理化生、人文高难推理（HLE）、多模态读图、代码与 Agent 后，如何统一跨赛道能力坐标、防单标签顺序偏置、防剥卡痕迹残留、防 SFT 与 RLVR 撞题、防预处理毁掉思维链？ | 零重叠 `dataset_sft` + 高方差 `dataset_rlvr` + 零成本 `stop_dpo_pairs` + `C1..C6 × 学科 × M1..M4` 三视图诊断报告 + `<1%` 误放率 `typed_verifier` |
 
 ---
 
-## 二、六大核心机制通俗拆解：普通流水线踩了什么坑，我们怎么根治？
+## 二、七大核心机制通俗拆解：普通流水线踩了什么坑，我们怎么根治？
 
 ### 1. 为什么严禁“喂标准答案让模型补写思考过程”？—— 揭秘自偏见、事后提纲与“粉红大象效应”
 
@@ -62,11 +63,15 @@ flowchart TD
 2. **思考链塌缩 -98% 与结构抄袭**：模型看到现成答案后根本不会做真实推导，`<think>` 中位长度从正常的 `17,677` token 暴跌至 **`325` token（塌缩 -98%）**，变成 5 行事后诸葛亮提纲；**80%** 的样本在 `<think>` 第一句直接说漏嘴（`"The user wants me to reconstruct a clean, complete..."`），连参考代码独有的内部局部变量名都原封不动抄进思维链，代码 AST 结构相似度飙升 **4～5.3 倍**。
 3. **“粉红大象效应”（Arm A v1 的教训）**：就像心理学里对人说“接下来的 1 分钟里千万别想一只粉红色的大象”，人脑子里就全是粉红大象一样——当我们在提示词里给模型几条解题提示，并严令 `"Internalize silently; NEVER mention these hints"` 时，长思考模型反而在 `<think>` 开头反复念叨 `"Need ensure no mention hints. The pitfall says..."`，导致 **80%** 的原本做对样本因机械泄密报废！
 
-> **我们的根治方案（Arm A v2 中性原理卡 + 六道硬门控）**：
-> - **第一步（闭卷盲解清毒）**：先让强教师**不看参考答案闭卷盲解**（或四分类清毒），先把 ~33%–77.5% 的错标烂题彻底清出队伍；
+> **我们的根治方案（Arm A v2 中性原理卡 + 四层“去脚手架零痕迹”门禁 + 断网零自偏见降级协议）**：
+> - **第一步（闭卷盲解清毒 & 外网中断“零自偏见降级隔离协议”）**：先让跨家族强教师**不看参考答案闭卷盲解**（先把 ~33%–77.5% 的错标烂题清出队伍）。若外部教师 API 网络中断而本地 GPU 集群在线，**严禁退化为让学生模型去“确认给定金标”（76% 自偏见红线）**：仅对已预验真金标池运行零泄露闭卷抢救，将未独立盲验的 `0/k` 题目自动分流至 `pending_blind_teacher_quarantine.jsonl` 隔离待验；同时将重负载作业拆为 `--phase gpu`（纯推理落盘后立即清退专属 GPU 并校验 `0 MiB` 零残留）与 `--phase cpu-judge`（离线判分与门禁审计），杜绝判分阶段空占显卡。
 > - **第二步（去粉红大象中性规格卡）**：只针对模型真正卡壳的物理/数学约定或读图盲点，改写成 **3–5 条纯正向、读起来就像原题自带补充说明的技术规格**——硬正则拦截一切 `hint / note / avoid / mistake / never mention / reference / label` 等禁词，严禁出现任何代码片段或原题未给的魔法小数；
-> - **第三步（闭卷真推导 + 撕掉拐杖过 6 门控）**：学生模型用 100% 线上生产 System Prompt + 混合推理强度 `Pass@4`（`2×low + 2×medium`）真正独立推导出答案；**入库保存时，把临时附加的规格卡物理撕掉**（`user` 只留纯净原题），且必须同时通过 **① 沙盒零报错无 NaN、② 禁网禁子进程、③ AST 归一化非克隆、④ 扩展元泄密/品牌词零命中、⑤ 跨家族纯原题盲审（不给裁判看规格卡，看推理有没有突兀跳步！）、⑥ Oracle 等价核验** 六道硬门控。
-> - **实测战果**：42 道干净双错超难题零泄密纯洁入库 **`30/42（71.4%）`**（是 Arm A v1 的 **4.2 倍**），`<think>` 均值自然收敛至精悍的 `2,784` token，AST 相似度仅 `0.064`（零抄袭）。
+> - **第三步（闭卷真推导 + 撕掉拐杖过 6 门控 & `scaffold_hygiene_and_stop_dpo.py` 四层去脚手架零痕迹门禁）**：学生模型用 100% 线上生产 System Prompt 闭卷 `Pass@4` 独立推导出答案；**入库保存时物理撕掉临时规格卡**（`user` 只留纯净原题）。代码题通过沙盒/禁网/AST 非克隆/跨家族纯原题盲审/Oracle 等 6 道硬门控；跨学科与多模态抢救题额外强制通过 **四层确定性零痕迹门禁（`audit-rescued`）**（HLE 实战初版 29 条抢救样本靠该四层门禁精准揪出 8 条隐蔽变体痕迹与浅思考漂移）：
+>   1. **题干未出现词阻断**：原题干不含 `hint / spec / note` 时，严禁 `<think>` 或正文出现该类词及 `developer said / in thinker`；
+>   2. **剥离规格卡 4-gram 原文反查与归因阻断**：对被剥离的 `spec_bullets` 全量建 4-gram 索引，拦截 `<think>` 逐字复述原理卡或出现 `"the prompt says/states/includes"`、`"provided text in the prompt"` 等题干归因穿帮；
+>   3. **变体背景致谢话术拦截**：正则拦截 `"(?:they've|user has|you've) provided ... (?:statements|points|outline|context|sentences)"`、`"key statements that outline"` 等暴露曾看过额外提纲的改写话术；
+>   4. **最低思考深度地板 + 开放 Rubric 核心专有名词锚定**：`0/k` 抢救题强制 `thinking_tokens >= 500`（防止把原理卡当现成提纲直接默写短正文），且对 `atomic_rubric` 开放简答题强制核验金标核心领域专有名词出现在回答中（防止把 `epilimnion / hypolimnion` 偷换成泛化词 `water / sediment` 擦边混过）；若同题 `Pass@k` 存在完全干净的通过兄弟轨迹，自动执行 **Sibling-Rollout Auto-Swap** 无损替换！
+> - **实测战果**：代码双错超难题零泄密纯洁入库 **`30/42（71.4%）`**（是 Arm A v1 的 **4.2 倍**），`<think>` 均值自然收敛至精悍的 `2,784` token，AST 相似度仅 `0.064`（零抄袭）；跨学科 HLE 抢救样本实现 `100%` 剥卡零痕迹与深推导自洽。
 
 ---
 
@@ -131,6 +136,27 @@ flowchart TD
 
 ---
 
+### 6. 告别“各榜单鸡同鸭讲”与“单标签顺序偏置陷阱”：2026 H2 三轴多标签跨基准能力坐标体系（`C1..C6 × 学科/模态 × M1..M4`）与零成本 `Stop-DPO` 配对
+
+当团队同时推进代码、多模态图表/3D、HLE 前沿理医文与多轮工具 Agent 时，传统分类法有两个顽疾：① 各评测集报出的错因五花八门（`AssertionError`、`axis_misread`、`unparsed`、`tool_retry`）导致数据处方各自为政；② 传统 `if bucket_1 ... elif bucket_2 ...` **顺序单标签瀑布流存在高达 `~30pp–50pp` 的评估顺序漂移陷阱**（`arXiv:2611.13140`：一道既看错图又算错积分的复合错题，谁排在 `if` 前面就全算谁的，调换分类顺序各桶占比剧烈摇摆！）。
+
+`universal_taxonomy_mapper.py` 升级为 **2026 H2 三轴正交多标签能力坐标体系**（同时向后兼容 `B1..B7 + B0` 单标签汇总）：对每道有效错题**独立并行检测全部 6 大原子能力（`C1..C6`）**，在 14 组分类顺序随机置换审计下实现 **`0.00pp` 零漂移**（同批 `581` 题传统单标签瀑布流漂移高达 `29.9pp`！），并一键输出 **View 1（`6×6` 能力共现矩阵）+ View 2（`C1..C6 × 5 大学科` 跨基准共振热力图）+ View 3（Top-ROI 焦点单元 L2 下钻造数配方）**：
+
+| Axis 1 通用原子能力（`C1..C6` 并行多标签） | 通俗能力定义（跨代码 / 视觉 / HLE / Agent 统一坐标） | 1-to-1 绑定自动化后训练处方 | `581` 题跨基准实测命中率与高频共现（`HLE-561` + `SciCode-20`） |
+| :--- | :--- | :--- | :--- |
+| **`C1_perception_and_grounding`** | **感知与输入保真**（定量读图/多图关联、长题干约束提取、抗常识覆盖、读取工具 `stderr`） | `strip_text_shortcut_and_enforce_visual_or_prompt_evidence_inventory_sft` | `11.7%`（高频与推理共现 `C1 × C4 = 44`，揭示“读图+推导”复合短板） |
+| **`C2_domain_knowledge`** | **领域硬知识**（博士级概念定理、专业符号识别、科学计算库 API 约定） | `grounded_domain_corpus_or_neutral_spec_coldstart_sft` | `7.1%`（`<5K` tok 快速知识盲区 + `scipy` API 参数约定） |
+| **`C3_formalization_and_decomposition`** | **形式化建模与拆解**（把自然语言/图形转化为控制方程、算法骨架与子问题拆解） | `arm_a_v2_modeling_skeleton_sft_and_subproblem_decomposition` | **`25.5%`**（高频共现 `C3 × C4 = 142`，建模与多跳推导强耦合） |
+| **`C4_reasoning_and_quantitative_precision`** | **多步推理与定量精确**（多跳符号/数值推导、量纲/正负号守恒、全局定量自洽） | `multihop_derivation_sft_invariant_checklist_and_zpd_rlvr` | **`58.5%`**（跨赛道核心主战场；`View 3` 头号高 ROI 焦点为 `C4 × 生化` 与 `C4 × 物理材料`） |
+| **`C5_executable_implementation`** | **可执行实现与鲁棒性**（零 Bug 代码落地、库函数调用、数值稳定性与数组广播边界） | `sandbox_verified_api_and_broadcast_robust_code_sft_rlvr` | 代码专项达 **`40.0%`**（常与 `C3` 算法建模共现 `C3 × C5`） |
+| **`C6_compliance_and_calibration`** | **协议遵循与预算校准**（严格函数签名/`\boxed{}`/JSON 契约、Token 预算收敛防死循环、克制拒答） | `strict_schema_signature_contract_rlvr_and_stop_dpo_calibration` | `16.0%`（65K 代码基准高达 **`65.0%`**，直接驱动 `Stop-DPO`！） |
+
+- **正交 Axis 2（静态 `5 大学科 × 4 大模态`）与 Axis 3（`M1..M4` 失效机制分诊）**：
+  - `M1_single_axis_deficit`（`31.1%` 单点能力短板 → 单技能靶向补充）、`M2_multi_capability_coordination`（`20.3%` 多能力协同断裂 → 复合多跳链合成）、`M3_reasoning_drift_overthinking`（`18.9%` 反刍死循环截断或 `>25K` 啰嗦膨胀 → 最短轨迹压缩 + **`Stop-DPO`**）、**`M4_benchmark_defect`（`4.5%` 脏金标/坏单测/师生双败 → `--extract-defect-queue` 物理隔离，严禁喂入合成流水线！）** 及 `M0_mastered_clean`（`25.1%` 已掌握锚点 → D² 限额 `<=10%`）。
+- **零额外 GPU 算力的 `Stop-DPO` 自动配对（`scaffold_hygiene_and_stop_dpo.py build-stop-dpo`）**：专门针对 **`M3 / C6` 反刍死循环**——在 `Pass@k` 摸底或 `Arm A v2` 抢救过程中，同一道题（同一个 `uuid`）常常天然同时产出“干净利落一次做对的短轨迹”与“反复自我怀疑撞穿长度上限（`finish_reason=="length"`）或啰嗦膨胀 `>= 2.0×` 仍做错的废片”。`build-stop-dpo` 直接把同题废片变废为宝，自动组装成 **`(Chosen: 同题最短零泄密过关轨迹, Rejected: 同题超长截断/反刍失败轨迹)`** 标准 OpenAI/ms-swift DPO 偏好对，无需多烧一秒钟 GPU 即可精准教会模型“算对且验完守恒律就果断落笔收尾”！
+
+---
+
 ## 三、整套闭环跑通后，能带来哪些可预期的模型效果？
 
 将上述三件套串联投产（配合本仓库 `rsi/` 四环门禁选点评测），可以在不盲目堆砌千万级低质语料的前提下，获得四项高度可复现的模型收益：
@@ -141,8 +167,8 @@ flowchart TD
 
 ### 2. 一举两得：同时治好“多模态看图偷懒（~12.4K 欠思考）”与“纯文本死钻牛角尖（64K+ 超长截断）”
 这是当前推理模型最典型的“冰火两重天”病症，闭环对症下药同时双向收敛：
-- **多模态侧（治偷懒早停）**：未治理前，推理模型遇到带图科研/医学题时往往跳过读图细节直接猜答案，平均思考长度仅 **`12.4K` token**（0 截断，远低于同难度纯文本的 `37.8K` token），导致多模态准确率比纯文本暴跌 **`-21.5%`**。通过**去图盲测筛掉假多模态题 + 强制 `<think>` 首段结构化视觉证据盘点（先抄清坐标轴、单位、量程、关键图例再推导）+ 选择题剥选项升维**，模型学会先扎实读图再落笔推理，跨模态断崖显著弥合。
-- **纯文本/代码高难侧（治病态自我怀疑死循环与超长截断）**：在 360 道 65K 官方口径代码基准上，未精调的学生模型有 **`45.3%` 直接撞穿 65,536 token 上限被截断判负**（中位输出高达 **`61,187` token**）；在 20 题逐行取证深查中更发现，**`5` 道撞穿 65K 上限的失败题里，竟有 `3` 道早在 `<think>` 前中期（最早仅 `13%` 进度处）就已经写出了 100% 能过全部官方 `assert` 的完美代码**，却因缺乏果断收尾能力而陷入 700～1,700 次 `"Potential issue:"` 病态自我怀疑反刍直到耗尽预算！引入高信息密度闭卷教师蒸馏与 Arm A v2 **“同过 6 门控取最短无瑕轨迹”** 机制后，同题正确解答的中位长度仅需 **`6.7K–12.8K` token**——在正确率大幅跃升的同时实现 **`3–5×` 思维链压缩（实测 `4.77×–5.8×`）**，推理吞吐倍增且自我怀疑截断失分骤降。
+- **多模态侧（治偷懒早停）**：未治理前，推理模型遇到带图科研/医学题时往往跳过读图细节直接猜答案，平均思考长度仅 **`12.4K` token**（0 截断，图表细分集甚至低至 `2.1K–5.3K` token，远低于同难度纯文本的 `37.8K` token），导致多模态准确率比纯文本暴跌 **`-21.5%`**。通过**去图盲测筛掉假多模态题 + 强制 `<think>` 三段式视觉证据盘点（`1. Visual Evidence Inventory -> 2. Domain Derivation -> 3. Sanity Check`，实测将多模态有效思考拉升 `+45.1%`）+ 选择题剥选项升维**，模型学会先扎实读图再落笔推理，跨模态断崖显著弥合。
+- **纯文本/代码高难侧（治病态自我怀疑死循环与超长截断）**：在 360 道 65K 官方口径代码基准上，未精调的学生模型有 **`45.3%` 直接撞穿 65,536 token 上限被截断判负**（中位输出高达 **`61,187` token**）；在 20 题逐行取证深查中更发现，**`5` 道撞穿 65K 上限的失败题里，竟有 `3` 道早在 `<think>` 前中期（最早仅 `13%` 进度处）就已经写出了 100% 能过全部官方 `assert` 的完美代码**，却因缺乏果断收尾能力而陷入 700～1,700 次 `"Potential issue:"` 病态自我怀疑反刍直到耗尽预算！引入高信息密度闭卷教师蒸馏、Arm A v2 **“同过门控取最短无瑕轨迹”** 以及 **`scaffold_hygiene_and_stop_dpo.py build-stop-dpo` 同题零成本 `Stop-DPO` 偏好配对** 后，同题正确解答的中位长度仅需 **`6.7K–12.8K` token**——在正确率大幅跃升的同时实现 **`3–5×` 思维链压缩（实测 `4.77×–5.8×`）**，推理吞吐倍增且自我怀疑截断失分骤降。
 
 ### 3. 极高的样本效率与稀缺长尾专业域覆盖（~10× 扩增）
 - 告别“扫 2.2 万道野生题只筛出 1,300 道（`5.9%`）且不敢信参考答案”的低效淘金：双路 XML 造题 + 2 轮自修将带可执行单测的净入库产率稳定在 **`~49.5%`**，且单题自带中位 19 条确定性 `assert`。
@@ -172,6 +198,14 @@ python3 skills/posttrain-closed-loop/scripts/ppl_anomaly_prescreen.py --help
 # 2) 阶段 1：十类题型/符号 CAS/原子 Rubric 确定性校验器自检 + <1% 换金标负对照门禁
 python3 skills/posttrain-closed-loop/scripts/typed_verifier.py --selftest --neg-control
 
+# 2.5) 阶段 2.5：2026 H2 三轴多标签跨基准能力归因（顺序零漂移校验 + M4 缺陷自动隔离 + 三视图报告）
+python3 skills/posttrain-closed-loop/scripts/universal_taxonomy_mapper.py --selftest
+python3 skills/posttrain-closed-loop/scripts/universal_taxonomy_mapper.py \
+  --spec "HLE-Sweep:hle:./runtime/passk_item_agg.jsonl" \
+  --spec "Code-Eval:code:./runtime/graded_details.jsonl+./runtime/rollouts.jsonl" \
+  --check-order-stability --extract-defect-queue ./runtime/m4_defect_quarantine.jsonl \
+  --out-json ./runtime/taxonomy_3view.json --out-md ./runtime/taxonomy_3view.md
+
 # 3) 代码专项扩量（可选并联）：自带可执行 assert 造题/沙盒 Stub 门禁/闭卷判分 + 5:1 同目录打包
 python3 skills/exec-assert-code-synth/scripts/synth_and_repair_exec_assert.py --help
 python3 skills/exec-assert-code-synth/scripts/mix_5to1_and_package_delivery.py --help
@@ -192,6 +226,17 @@ python3 skills/posttrain-closed-loop/scripts/partition_and_d2_curate.py d2-sampl
   --out-dir ./runtime/d2_coreset \
   --sample-ratio 0.20 --stratify-by domain --max-tv 0.043
 
+# 5.5) 阶段 3 抢救与强化配套：四层去脚手架零痕迹门禁审计 + 同题零成本 Stop-DPO 配对构建
+python3 skills/posttrain-closed-loop/scripts/scaffold_hygiene_and_stop_dpo.py --selftest
+python3 skills/posttrain-closed-loop/scripts/scaffold_hygiene_and_stop_dpo.py audit-rescued \
+  --input ./runtime/routed/rescued_candidates.jsonl \
+  --clean-out ./runtime/routed/rescued_clean_sft.jsonl \
+  --report ./runtime/routed/scaffold_hygiene_report.json
+python3 skills/posttrain-closed-loop/scripts/scaffold_hygiene_and_stop_dpo.py build-stop-dpo \
+  --input ./runtime/passk_rollouts.jsonl \
+  --output ./runtime/routed/stop_dpo_pairs.jsonl \
+  --report ./runtime/routed/stop_dpo_report.json
+
 # 6) 阶段 5：安全版 Thinking-SFT 归一化与训前零重叠/非空 <think>/PPL 保护终检
 python3 skills/posttrain-closed-loop/scripts/swift_prep_and_audit.py prep \
   --input ./runtime/d2_coreset/selected_coreset.jsonl \
@@ -201,7 +246,8 @@ python3 skills/posttrain-closed-loop/scripts/swift_prep_and_audit.py prep \
 ```
 
 更多工程细节与实测参数请参阅：
-- 跨领域 5 大实证陷阱与 4 个领域适配器规范：[skills/posttrain-closed-loop/references/empirical-pitfalls-and-adapters.md](../skills/posttrain-closed-loop/references/empirical-pitfalls-and-adapters.md)
+- 2026 H2 三轴多标签跨基准能力坐标与焦点问题选取规范（`C1..C6 × Subject/Modality × M1..M4`）：[skills/posttrain-closed-loop/references/universal-7bucket-taxonomy-2026h2.md](../skills/posttrain-closed-loop/references/universal-7bucket-taxonomy-2026h2.md)
+- 跨领域 5 大实证陷阱、断网零自偏见降级协议与 4 个领域适配器规范：[skills/posttrain-closed-loop/references/empirical-pitfalls-and-adapters.md](../skills/posttrain-closed-loop/references/empirical-pitfalls-and-adapters.md)
 - 代码双错硬骨头 Arm A v2 vs Arm B 同题实证记分卡：[skills/code-corpus-sft-refinery/references/hint-rescue-arm-a-v2.md](../skills/code-corpus-sft-refinery/references/hint-rescue-arm-a-v2.md)
 - 可执行 `assert` 四批次放量与 65K 四象限实测手册：[skills/exec-assert-code-synth/references/benchmarks-and-pitfalls.md](../skills/exec-assert-code-synth/references/benchmarks-and-pitfalls.md)
 - 全仓四层架构与单写者安全门禁总览：[docs/ARCHITECTURE.md](ARCHITECTURE.md)

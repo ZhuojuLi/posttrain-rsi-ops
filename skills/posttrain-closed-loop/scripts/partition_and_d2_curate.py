@@ -55,26 +55,15 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import scaffold_hygiene_and_stop_dpo as sh_mod  # noqa: E402
 import typed_verifier as tv_mod  # noqa: E402
 
 CLOSED_LOOP_UUID_NS = uuid.UUID("9a4c6e28-3f15-5b8d-a24e-7c91d8e504f2")
 
-META_LEAK_RE = re.compile(
-    r"\b(?:"
-    r"reference\s+solution|provided\s+solution|provided\s+draft|given\s+solution|draft\s+solution|"
-    r"provided\s+notes|working\s+notes|verified\s+derivation|according\s+to\s+the\s+hint|"
-    r"provided\s+hint|the\s+hint\s+(?:says|states|suggests)|technical\s+specification\s+states|"
-    r"supplementary\s+(?:note|specification)|must\s+not\s+mention|do\s+not\s+mention|never\s+mention|"
-    r"without\s+mentioning\s+the\s+hint|reconstruct\s+the\s+derivation|gold\s+answer\s+is|"
-    r"as\s+chatgpt|as\s+an\s+ai\s+language\s+model"
-    r")\b",
-    re.I,
-)
-
-BRAND_LEAK_RE = re.compile(
-    r"\b(?:chatgpt|openai|anthropic|claude|deepseek|moonshot|kimi)\b|(?:深度求索|月之暗面)",
-    re.I,
-)
+META_LEAK_RE = sh_mod.META_LEAK_RE
+BRAND_LEAK_RE = sh_mod.BRAND_LEAK_RE
+PARAPHRASED_SPEC_ACK_RE = sh_mod.PARAPHRASED_SPEC_ACK_RE
+PROMPT_SCAFFOLD_ATTRIBUTION_RE = sh_mod.PROMPT_SCAFFOLD_ATTRIBUTION_RE
 
 GUESS_PHRASE_RE = re.compile(
     r"\b(?:just\s+guess|guess\s+randomly|pick\s+randomly|random\s+guess|coin\s+flip|arbitrarily\s+choose|blindly\s+pick)\b",
@@ -312,17 +301,14 @@ def check_trace_hygiene_and_consistency(
     max_think_chars: int = 240000,
     require_reasoning_anchor: bool = True,
     check_brand_leak: bool = True,
+    stripped_spec_bullets: list[str] | None = None,
+    is_rescued: bool = False,
+    thinking_tokens: int | None = None,
+    min_thinking_tokens: int = 500,
     llm_consistency_fn: Callable[[dict[str, Any], str, str], bool] | None = None,
 ) -> tuple[bool, str]:
-    """Validate candidate SFT trace for hygiene, meta-leaks, verifier pass, and reasoning->answer consistency."""
-    rc = (reasoning or "").strip()
-    ct = (content or "").strip()
-
-    # If `content` already embeds `<think>...</think>` and `reasoning` is empty, split it cleanly
-    if not rc and ct.startswith("<think>") and "</think>" in ct:
-        end_idx = ct.find("</think>")
-        rc = ct[len("<think>") : end_idx].strip()
-        ct = ct[end_idx + len("</think>") :].strip()
+    """Validate candidate SFT trace via 4-layer scaffold hygiene, verifier pass, and reasoning->answer consistency."""
+    rc, ct = sh_mod.split_reasoning_and_content(reasoning or "", content or "")
 
     if len(rc) < min_think_chars:
         return False, "short_or_empty_think"
@@ -337,13 +323,32 @@ def check_trace_hygiene_and_consistency(
     if ct.count("```") % 2 != 0:
         return False, "unclosed_code_fence"
 
-    combined = rc + "\n" + ct
-    if META_LEAK_RE.search(combined):
-        return False, "meta_leak"
-    if check_brand_leak and BRAND_LEAK_RE.search(combined):
-        return False, "brand_leak"
-    if _has_ngram_loop(rc):
-        return False, "degenerate_repetition_loop"
+    bullets = stripped_spec_bullets if stripped_spec_bullets is not None else (sh_mod.extract_spec_bullets(item) or None)
+    rescued_flag = is_rescued or bool(bullets) or (
+        str((item.get("metadata") or {}).get("sft_source") or "").startswith("arm_a_v2")
+    )
+    hyg_issues = sh_mod.check_4layer_scaffold_hygiene(
+        rc,
+        ct,
+        raw_prompt=extract_prompt_text(item),
+        stripped_spec_bullets=bullets,
+        is_rescued=rescued_flag,
+        thinking_tokens=thinking_tokens,
+        min_thinking_tokens=min_thinking_tokens,
+        min_think_chars=min_think_chars,
+        is_atomic_rubric=sh_mod.is_atomic_rubric_item(item),
+        gold=sh_mod.extract_gold(item),
+        check_brand_leak=check_brand_leak,
+    )
+    if hyg_issues:
+        first = hyg_issues[0]
+        if first.startswith("layer1_meta_leak:"):
+            return False, "meta_leak"
+        if first.startswith("layer1_brand_leak:"):
+            return False, "brand_leak"
+        if first.startswith("layer3_paraphrased_spec_ack:"):
+            return False, "paraphrased_spec_ack"
+        return False, first
 
     # Check final answer against deterministic verifier if item is rule/rubric verifiable
     vtype = tv_mod.infer_vtype(item)

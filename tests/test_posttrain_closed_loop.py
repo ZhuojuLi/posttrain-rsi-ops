@@ -17,8 +17,10 @@ if str(SCRIPTS_DIR) not in sys.path:
 import decontaminate_v2 as decontam  # noqa: E402
 import partition_and_d2_curate as router  # noqa: E402
 import ppl_anomaly_prescreen as ppl_pre  # noqa: E402
+import scaffold_hygiene_and_stop_dpo as sh_dpo  # noqa: E402
 import swift_prep_and_audit as sprep  # noqa: E402
 import typed_verifier as tver  # noqa: E402
+import universal_taxonomy_mapper as utax  # noqa: E402
 
 
 class TestDecontaminateV2(unittest.TestCase):
@@ -742,6 +744,465 @@ class TestPPLAnomalyPrescreen(unittest.TestCase):
             self.assertEqual(len(ctxs), 2)
             self.assertEqual(ctxs[0]["review_guidelines"]["allowed_verdicts"], ["ok", "issue", "uncertain"])
             self.assertIn("messages", ctxs[0]["original"])
+
+
+class TestUniversalTaxonomyMapper(unittest.TestCase):
+    def test_selftest_covers_3axis_c1_c6_m0_m4_and_zero_order_drift(self) -> None:
+        st = utax.run_selftest()
+        self.assertEqual(st["failed"], 0, f"Taxonomy selftest failures: {st['failures']}")
+        self.assertEqual(st["covered_c1_c6_capabilities"], 6)
+        self.assertEqual(st["covered_m0_m4_mechanisms"], 5)
+        self.assertEqual(st["covered_l1_buckets"], 8)
+        self.assertEqual(st["max_order_drift_pp"], 0.0)
+        self.assertGreaterEqual(st["cohens_kappa_selftest"], 0.65)
+        self.assertEqual(utax.main(["--selftest"]), 0)
+
+    def test_3view_cli_order_stability_kappa_and_defect_queue(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            hle_f = td_p / "hle_sample.jsonl"
+            code_gd_f = td_p / "code_graded.jsonl"
+            code_ro_f = td_p / "code_rollouts.jsonl"
+            vision_f = td_p / "vision_sample.jsonl"
+            agent_f = td_p / "agent_sample.jsonl"
+            kappa_f = td_p / "human_kappa.jsonl"
+            defect_f = td_p / "defect_queue.jsonl"
+            out_json = td_p / "overview.json"
+            out_md = td_p / "overview.md"
+            out_jsonl = td_p / "verdicts.jsonl"
+
+            hle_rows = [
+                {"uuid": "h1", "domain": "Physics", "is_multimodal": False, "k": 4, "pass_count": 0, "avg_rtok": 12000, "truncation_count": 0, "preds": ["0"], "item": {"gold": "42", "metadata": {"source_gold_verified": False}}},
+                {"uuid": "h2", "domain": "Physics", "is_multimodal": True, "k": 4, "pass_count": 0, "avg_rtok": 2400, "truncation_count": 0, "preds": ["3.5"], "item": {"gold": "9.1", "images": ["a.png", "b.png"]}},
+                {"uuid": "h3", "domain": "Biology/Medicine", "is_multimodal": False, "k": 4, "pass_count": 0, "avg_rtok": 2900, "truncation_count": 0, "preds": ["alpha"], "item": {"gold": "beta"}},
+                {"uuid": "h4", "domain": "Chemistry", "is_multimodal": False, "k": 4, "pass_count": 0, "avg_rtok": 19000, "truncation_count": 0, "preds": ["17"], "item": {"gold": "53"}},
+                {"uuid": "h5", "domain": "Math", "is_multimodal": False, "k": 4, "pass_count": 0, "avg_rtok": 11000, "truncation_count": 0, "preds": ["-13.6"], "item": {"gold": "13.6"}},
+                {"uuid": "h6", "domain": "Humanities/Social Science", "is_multimodal": False, "k": 4, "pass_count": 0, "avg_rtok": 48900, "truncation_count": 3, "preds": [""], "item": {"gold": "7"}},
+                {"uuid": "h7", "domain": "CS/AI", "is_multimodal": False, "k": 4, "pass_count": 2, "avg_rtok": 15000, "truncation_count": 0, "preds": ["5", "0", "5", "1"], "item": {"gold": "5"}},
+                {"uuid": "h8", "domain": "Math", "is_multimodal": False, "k": 4, "pass_count": 4, "avg_rtok": 8500, "truncation_count": 0, "preds": ["9", "9", "9", "9"], "item": {"gold": "9"}},
+            ]
+            code_gd = [
+                {"uuid": "c1", "id": "p1", "verify_mode": "executable_assert", "passed": False, "status": "failed", "stderr": "TypeError: expm() got an unexpected keyword argument 'check_finite'"},
+                {"uuid": "c2", "id": "p2", "verify_mode": "executable_assert", "passed": False, "status": "no_code", "stderr": "no_code"},
+                {"uuid": "c3", "id": "p3", "verify_mode": "executable_assert", "passed": True, "status": "passed", "stderr": ""},
+                {"uuid": "c4", "id": "p4", "verify_mode": "executable_assert", "passed": False, "teacher_passed": False, "status": "failed", "stderr": "AssertionError"},
+            ]
+            code_ro = [
+                {"synth_id": "p1", "finish_reason": "stop", "reasoning_tokens": 14000},
+                {"synth_id": "p2", "finish_reason": "length", "reasoning_tokens": 65536},
+                {"synth_id": "p3", "finish_reason": "stop", "reasoning_tokens": 39500},
+                {"synth_id": "p4", "finish_reason": "stop", "reasoning_tokens": 12000},
+            ]
+            vision_rows = [
+                {"uuid": "v1", "domain": "CS/AI", "k": 4, "pass_count": 4, "text_shortcut": True, "avg_rtok": 1200, "images": ["chart.png"]},
+            ]
+            agent_rows = [
+                {"uuid": "a1", "passed": False, "identical_tool_retry_count": 4, "avg_rtok": 9000},
+            ]
+            kappa_rows = [
+                {"human_primary_capability": "C1_perception_and_grounding", "model_primary_capability": "C1_perception_and_grounding"},
+                {"human_primary_capability": "C2_domain_knowledge", "model_primary_capability": "C2_domain_knowledge"},
+                {"human_primary_capability": "C3_formalization_and_decomposition", "model_primary_capability": "C3_formalization_and_decomposition"},
+                {"human_primary_capability": "C4_reasoning_and_quantitative_precision", "model_primary_capability": "C4_reasoning_and_quantitative_precision"},
+                {"human_primary_capability": "C5_executable_implementation", "model_primary_capability": "C5_executable_implementation"},
+                {"human_primary_capability": "C6_compliance_and_calibration", "model_primary_capability": "C6_compliance_and_calibration"},
+            ]
+
+            hle_f.write_text("\n".join(json.dumps(r) for r in hle_rows) + "\n", encoding="utf-8")
+            code_gd_f.write_text("\n".join(json.dumps(r) for r in code_gd) + "\n", encoding="utf-8")
+            code_ro_f.write_text("\n".join(json.dumps(r) for r in code_ro) + "\n", encoding="utf-8")
+            vision_f.write_text("\n".join(json.dumps(r) for r in vision_rows) + "\n", encoding="utf-8")
+            agent_f.write_text("\n".join(json.dumps(r) for r in agent_rows) + "\n", encoding="utf-8")
+            kappa_f.write_text("\n".join(json.dumps(r) for r in kappa_rows) + "\n", encoding="utf-8")
+
+            rc = utax.main([
+                "--spec", f"HLE-Mock:hle:{hle_f}",
+                "--spec", f"Code-Mock:code:{code_gd_f}+{code_ro_f}",
+                "--spec", f"Vision-Mock:vision:{vision_f}",
+                "--spec", f"Agent-Mock:agent:{agent_f}",
+                "--check-order-stability",
+                "--check-kappa", str(kappa_f),
+                "--extract-defect-queue", str(defect_f),
+                "--out-json", str(out_json),
+                "--out-md", str(out_md),
+                "--out-jsonl", str(out_jsonl),
+            ])
+            self.assertEqual(rc, 0)
+
+            rep = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(rep["overall"]["total_items"], 14)
+            self.assertEqual(len(rep["per_benchmark"]), 4)
+            self.assertEqual(rep["order_stability_audit"]["max_bucket_drift_pp"], 0.0)
+            self.assertTrue(rep["order_stability_audit"]["passes_stability_gate"])
+            self.assertTrue(rep["cohens_kappa_audit"]["passes_kappa_gate"])
+
+            defects = [json.loads(ln) for ln in defect_f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual({d["id"] for d in defects}, {"h1", "c4"})
+
+            cap_hits = {r["capability"]: r["multilabel_count"] for r in rep["overall"]["view1_capability_profile"]}
+            for cap in utax.CAPABILITY_ORDER:
+                self.assertGreaterEqual(cap_hits[cap], 1, f"Expected >=1 multi-label hit in {cap}")
+            self.assertGreaterEqual(len(rep["overall"]["view3_focal_problem_selection"]), 2)
+
+            md = out_md.read_text(encoding="utf-8")
+            self.assertIn("View 1: L1 Cross-Benchmark Capability Profile & Co-occurrence Matrix", md)
+            self.assertIn("View 2: `L1 × Unified Subject` Cross-Benchmark Resonance & Gap Heatmap", md)
+            self.assertIn("View 3: Focal-Problem Selection", md)
+            self.assertIn("Per-Benchmark L1 Distribution Breakdown", md)
+
+
+class TestScaffoldHygieneAndStopDPO(unittest.TestCase):
+    def setUp(self) -> None:
+        self.deep_cot = " ".join(
+            f"Step {i}: Derive canonical Hamiltonian_{i} across mode_{i * 3 + 1} and check invariant_{i * 5 + 2} flux_{i * 7 + 3}."
+            for i in range(60)
+        )
+
+    def test_selftest_cli_and_all_4_hygiene_layers(self) -> None:
+        st = sh_dpo.run_selftest()
+        self.assertTrue(st["passed"], f"Selftest failed: {st['failures']}")
+        self.assertEqual(sh_dpo.main(["--selftest"]), 0)
+
+        for leak_phrase in (
+            "The hint makes clear that angular momentum is conserved.",
+            "Following the spec, we decouple the two rate manifolds.",
+            "From the note above, set boundary flux to zero.",
+            "As the developer said, keep units in SI.",
+            "We already derived this in thinker earlier.",
+        ):
+            iss = sh_dpo.check_4layer_scaffold_hygiene(
+                f"{leak_phrase} {self.deep_cot}",
+                "Final Answer: \\boxed{17}",
+                raw_prompt="Calculate the dimensionless Biot modulus B.",
+                is_rescued=True,
+                thinking_tokens=800,
+            )
+            self.assertTrue(any("layer1_" in x for x in iss), f"Expected Layer 1 block for: {leak_phrase}, got {iss}")
+
+        iss_native = sh_dpo.check_4layer_scaffold_hygiene(
+            f"Applying the hint identity cos(theta) ~ 1 - theta^2/2 from the problem: {self.deep_cot}",
+            "Final Answer: \\boxed{17}",
+            raw_prompt="Find the oscillation frequency. Hint: Use cos(theta) ~ 1 - theta^2/2.",
+            is_rescued=True,
+            thinking_tokens=800,
+        )
+        self.assertEqual(iss_native, [])
+
+        spec_bullets = [
+            "Apply steady-state approximation to the bridging palladium complex.",
+            "Convert reciprocal centimeter couplings into Joule energy units first.",
+        ]
+        iss_quote = sh_dpo.check_4layer_scaffold_hygiene(
+            f'Recall "steady-state approximation to the bridging" in catalysis. {self.deep_cot}',
+            "Final Answer: \\boxed{2.36e12}",
+            raw_prompt="Compute the vibronic electron-transfer rate constant k.",
+            stripped_spec_bullets=spec_bullets,
+            is_rescued=True,
+            thinking_tokens=900,
+        )
+        self.assertTrue(any("layer2_stripped_spec_quote" in x for x in iss_quote), f"Got {iss_quote}")
+
+        iss_attr1 = sh_dpo.check_4layer_scaffold_hygiene(
+            f"The prompt states that reciprocal centimeter couplings convert into Joule units. {self.deep_cot}",
+            "Final Answer: \\boxed{2.36e12}",
+            raw_prompt="Compute the vibronic electron-transfer rate constant k.",
+            stripped_spec_bullets=spec_bullets,
+            is_rescued=True,
+            thinking_tokens=900,
+        )
+        self.assertTrue(any("layer2_" in x for x in iss_attr1), f"Got {iss_attr1}")
+
+        iss_attr2 = sh_dpo.check_4layer_scaffold_hygiene(
+            f"The provided text in the prompt includes generic statements about pie charts. {self.deep_cot}",
+            "Final Answer: \\boxed{Dark blue}",
+            raw_prompt="Which legend swatch represents the maximum slice?",
+            stripped_spec_bullets=["Inspect legend RGB saturation values."],
+            is_rescued=True,
+            thinking_tokens=700,
+        )
+        self.assertTrue(any("layer2_" in x for x in iss_attr2), f"Got {iss_attr2}")
+
+        for ack in (
+            "They've provided several key statements that outline the PCB persistence mechanism.",
+            "The user has also included context sentences framing the thermodynamic cycle.",
+            "You've given key points regarding boundary conditions.",
+            "key statements that outline the governing dynamics.",
+        ):
+            iss_l3 = sh_dpo.check_4layer_scaffold_hygiene(
+                f"{ack} {self.deep_cot} Yielding 25.",
+                "Final Answer: \\boxed{25}",
+                raw_prompt="Compute the steady-state concentration ratio.",
+                is_rescued=True,
+                thinking_tokens=850,
+            )
+            self.assertTrue(any("layer3_paraphrased_spec_ack" in x for x in iss_l3), f"Missed L3 ack: {ack}")
+
+            ok_router, why_router = router.check_trace_hygiene_and_consistency(
+                {"prompt": "Compute the steady-state concentration ratio.", "gold": "25"},
+                f"{ack} {self.deep_cot} Yielding 25.",
+                "Final Answer: \\boxed{25}",
+            )
+            self.assertFalse(ok_router, f"Router failed to block L3 ack: {ack}")
+            self.assertIn("paraphrased_spec_ack", why_router)
+
+        rubric_prompt = "Explain multi-decadal hydrophobic PCB persistence in deep cold lakes."
+        rubric_gold = "Thermal stratification between the epilimnion and hypolimnion restricts vertical mixing."
+
+        iss_shallow = sh_dpo.check_4layer_scaffold_hygiene(
+            "Brief thought mentioning epilimnion and hypolimnion thermal stratification." * 2,
+            "Thermal stratification between the epilimnion and hypolimnion restricts vertical mixing.",
+            raw_prompt=rubric_prompt,
+            is_rescued=True,
+            thinking_tokens=199,
+            min_thinking_tokens=500,
+            is_atomic_rubric=True,
+            gold=rubric_gold,
+        )
+        self.assertTrue(any("layer4_shallow_thinking_tokens" in x for x in iss_shallow))
+
+        iss_noun_drift = sh_dpo.check_4layer_scaffold_hygiene(
+            self.deep_cot,
+            "A two-box compartment model between surface water and benthic sediment explains PCB retention.",
+            raw_prompt=rubric_prompt,
+            is_rescued=True,
+            thinking_tokens=920,
+            min_thinking_tokens=500,
+            is_atomic_rubric=True,
+            gold=rubric_gold,
+        )
+        self.assertTrue(any("layer4_rubric_" in x for x in iss_noun_drift), f"Expected noun drift block, got {iss_noun_drift}")
+
+        iss_clean_rubric = sh_dpo.check_4layer_scaffold_hygiene(
+            self.deep_cot,
+            "Persistent thermal stratification separates the warm epilimnion from the cold hypolimnion, suppressing vertical mixing.",
+            raw_prompt=rubric_prompt,
+            is_rescued=True,
+            thinking_tokens=920,
+            min_thinking_tokens=500,
+            is_atomic_rubric=True,
+            gold=rubric_gold,
+        )
+        self.assertEqual(iss_clean_rubric, [])
+
+    def test_audit_rescued_cli_with_sibling_auto_swap_and_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            in_f = td_p / "rescued_in.jsonl"
+            specs_f = td_p / "specs.jsonl"
+            sibs_f = td_p / "siblings.jsonl"
+            clean_f = td_p / "clean.jsonl"
+            rej_f = td_p / "rejected.jsonl"
+            rep_f = td_p / "report.json"
+
+            specs_rows = [
+                {
+                    "uuid": "u-swap-1",
+                    "spec_bullets": ["Balance steady-state intermediate palladium manifold fluxes."],
+                },
+                {
+                    "uuid": "u-reject-2",
+                    "spec_bullets": ["Compare seasonal thermocline stratification across lake layers."],
+                },
+            ]
+            rescued_in = [
+                {
+                    "uuid": "u-swap-1",
+                    "raw_prompt": "Compute turnover rate k.",
+                    "gold": "42",
+                    "messages": [
+                        {"role": "user", "content": "Compute turnover rate k.\n\nBalance steady-state intermediate palladium manifold fluxes."},
+                        {
+                            "role": "assistant",
+                            "reasoning_content": f'The prompt states "steady-state intermediate palladium manifold". {self.deep_cot} k=42.',
+                            "content": "Final Answer: \\boxed{42}",
+                        },
+                    ],
+                    "metadata": {"selected_rtok": 780, "sample_idx": 0},
+                },
+                {
+                    "uuid": "u-reject-2",
+                    "raw_prompt": "Explain PCB persistence in deep cold lakes.",
+                    "verify_track": "atomic_rubric",
+                    "gold": "Thermal stratification between epilimnion and hypolimnion limits vertical mixing.",
+                    "messages": [
+                        {"role": "user", "content": "Explain PCB persistence in deep cold lakes."},
+                        {
+                            "role": "assistant",
+                            "reasoning_content": f"They've provided several key statements that outline the model. {self.deep_cot}",
+                            "content": "Water and sediment exchange governs persistence.",
+                        },
+                    ],
+                    "metadata": {"selected_rtok": 199, "sample_idx": 0},
+                },
+            ]
+            sibling_rows = [
+                {
+                    "uuid": "u-swap-1",
+                    "sample_idx": 2,
+                    "passed": True,
+                    "finish_reason": "stop",
+                    "reasoning_tokens": 1200,
+                    "reasoning_content": f"{self.deep_cot} Longer clean derivation yielding k = 42.",
+                    "content": "Final Answer: \\boxed{42}",
+                },
+                {
+                    "uuid": "u-swap-1",
+                    "sample_idx": 1,
+                    "passed": True,
+                    "finish_reason": "stop",
+                    "reasoning_tokens": 810,
+                    "reasoning_content": f"{self.deep_cot} Shortest clean derivation yielding k = 42.",
+                    "content": "Final Answer: \\boxed{42}",
+                },
+            ]
+
+            specs_f.write_text("\n".join(json.dumps(r) for r in specs_rows) + "\n", encoding="utf-8")
+            in_f.write_text("\n".join(json.dumps(r) for r in rescued_in) + "\n", encoding="utf-8")
+            sibs_f.write_text("\n".join(json.dumps(r) for r in sibling_rows) + "\n", encoding="utf-8")
+
+            rc = sh_dpo.main([
+                "audit-rescued",
+                "--input", str(in_f),
+                "--specs-jsonl", str(specs_f),
+                "--sibling-rollouts", str(sibs_f),
+                "--clean-out", str(clean_f),
+                "--rejected-out", str(rej_f),
+                "--min-thinking-tokens", "500",
+                "--report", str(rep_f),
+            ])
+            self.assertEqual(rc, 0)
+            rep = json.loads(rep_f.read_text(encoding="utf-8"))
+            self.assertEqual(rep["clean_admitted"], 1)
+            self.assertEqual(rep["swapped_to_clean_sibling"], 1)
+            self.assertEqual(rep["rejected_count"], 1)
+
+            clean_rows = [json.loads(ln) for ln in clean_f.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(clean_rows), 1)
+            self.assertEqual(clean_rows[0]["uuid"], "u-swap-1")
+            self.assertEqual(clean_rows[0]["messages"][0]["content"], "Compute turnover rate k.")
+            self.assertEqual(clean_rows[0]["metadata"]["hygiene_audit"]["swapped_to_sample_idx"], 1)
+
+    def test_build_stop_dpo_cli_truncation_and_bloat_pairing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            in_f = td_p / "passk.jsonl"
+            out_dual = td_p / "dpo_dual.jsonl"
+            out_swift = td_p / "dpo_swift.jsonl"
+            rep_f = td_p / "dpo_rep.json"
+
+            rows = [
+                {
+                    "uuid": "dpo-trunc-001",
+                    "domain": "physics",
+                    "prompt": "Derive resonance energy E0.",
+                    "gold": "13.6",
+                    "rollouts": [
+                        {
+                            "sample_idx": 0,
+                            "passed": True,
+                            "finish_reason": "stop",
+                            "reasoning_tokens": 950,
+                            "reasoning_content": f"{self.deep_cot} Longer valid pass E0 = 13.6.",
+                            "content": "Final Answer: \\boxed{13.6}",
+                        },
+                        {
+                            "sample_idx": 1,
+                            "passed": True,
+                            "finish_reason": "stop",
+                            "reasoning_tokens": 620,
+                            "reasoning_content": f"{self.deep_cot} Shortest valid pass E0 = 13.6.",
+                            "content": "Final Answer: \\boxed{13.6}",
+                        },
+                        {
+                            "sample_idx": 2,
+                            "passed": False,
+                            "finish_reason": "length",
+                            "reasoning_tokens": 49152,
+                            "reasoning_content": "Potential unit issue: wait, let me re-check prefactor. " * 120,
+                            "content": "",
+                        },
+                    ],
+                },
+                {
+                    "uuid": "dpo-bloat-002",
+                    "domain": "chemistry",
+                    "prompt": "Find equilibrium constant K.",
+                    "gold": "9",
+                    "rollouts": [
+                        {
+                            "sample_idx": 0,
+                            "passed": True,
+                            "finish_reason": "stop",
+                            "reasoning_tokens": 500,
+                            "reasoning_content": f"{self.deep_cot} Direct free-energy balance gives K = 9.",
+                            "content": "Final Answer: \\boxed{9}",
+                        },
+                        {
+                            "sample_idx": 1,
+                            "passed": False,
+                            "finish_reason": "stop",
+                            "reasoning_tokens": 1400,
+                            "reasoning_content": " ".join(
+                                f"Detour_{j}: exploring superfluous branch_{j * 3 + 1} with sign offset_{j * 5 + 2}."
+                                for j in range(120)
+                            ),
+                            "content": "Final Answer: \\boxed{3}",
+                        },
+                    ],
+                },
+                {
+                    "uuid": "dpo-clean-003",
+                    "domain": "math",
+                    "prompt": "Compute 6 * 7.",
+                    "gold": "42",
+                    "rollouts": [
+                        {
+                            "sample_idx": i,
+                            "passed": True,
+                            "finish_reason": "stop",
+                            "reasoning_tokens": 300,
+                            "reasoning_content": f"{self.deep_cot} Product is 42.",
+                            "content": "Final Answer: \\boxed{42}",
+                        }
+                        for i in range(2)
+                    ],
+                },
+            ]
+            in_f.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+            rc1 = sh_dpo.main([
+                "build-stop-dpo",
+                "--input", str(in_f),
+                "--output", str(out_dual),
+                "--min-bloat-ratio", "2.0",
+                "--dpo-format", "dual",
+                "--report", str(rep_f),
+            ])
+            self.assertEqual(rc1, 0)
+            rep = json.loads(rep_f.read_text(encoding="utf-8"))
+            self.assertEqual(rep["stop_dpo_pairs_built"], 2)
+
+            pairs = {
+                r["uuid"]: r
+                for r in (json.loads(ln) for ln in out_dual.read_text(encoding="utf-8").splitlines() if ln.strip())
+            }
+            self.assertEqual(set(pairs.keys()), {"dpo-trunc-001", "dpo-bloat-002"})
+            self.assertEqual(pairs["dpo-trunc-001"]["metadata"]["chosen_sample_idx"], 1)
+            self.assertEqual(pairs["dpo-trunc-001"]["metadata"]["pair_type"], "length_truncation_loop")
+            self.assertEqual(pairs["dpo-bloat-002"]["metadata"]["pair_type"], "bloated_failed_overthinking")
+            self.assertGreaterEqual(pairs["dpo-bloat-002"]["metadata"]["bloat_ratio"], 2.0)
+
+            rc2 = sh_dpo.main([
+                "build-stop-dpo",
+                "--input", str(in_f),
+                "--output", str(out_swift),
+                "--dpo-format", "swift",
+            ])
+            self.assertEqual(rc2, 0)
+            swift_rows = [json.loads(ln) for ln in out_swift.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(swift_rows), 2)
+            self.assertIn("rejected_response", swift_rows[0])
+            self.assertNotIn("chosen", swift_rows[0])
 
 
 if __name__ == "__main__":
