@@ -2,12 +2,12 @@
 name: exec-assert-code-synth
 description: >-
   End-to-end scalable synthetic scientific-coding SFT & RLVR data engine generating 1K-10K+ problems with
-  executable Python assert verifiers (50% Evol-Seed + 50% Repo-Grounded across 30 scientific library topics),
-  2-round traceback self-repair, AST Stub-mutation anti-triviality gating, 13-gram decontamination,
-  closed-book high-thinking distillation, unbiased 64K/65K 4-bucket ZPD calibration, stock Pass@4/label-buggy
-  deep mining, 5:1 supervised-token mixing, and single-directory Dataset + module-isolated verifier.py
-  delivery. Use when scaling coding SFT/RLVR data beyond existing corpora, synthesizing executable-assert
-  problems, mining fragile Pass@4 ZPD cases, or packaging a unified dataset+verifier bundle.
+  executable Python assert verifiers across 4 heterogeneous sources (External Public STEM, 17-Library
+  Repo-Grounded with <=35/topic cap, Stock Long-Tail assert-upgrade, and 18%-20% Proven 4/4 fast-clean
+  on-policy student replay), [MULTI_ASSERT_DIAG] collect-all-asserts 2-round self-repair (66.8%-69.9% yield),
+  AST Stub + numeric-perturbation gating, 13-gram + Embedding/AST anti-homogeneity dedup, dual-teacher
+  closed-book distillation, official 65K ZPD calibration (Qwen3.8-Next 34.5% vs Kimi-3.1 85.0% / DeepSeek 87.0%,
+  +52.5pt gap), and single-directory Dataset + uuid-aligned verifier.py delivery.
 ---
 
 # Executable-Assert Code Synthesis & Verifier Delivery（10K+ 水平扩量造数 + 同目录 Verifier 交付）
@@ -41,10 +41,9 @@ description: >-
 
 > **硬前置纪律**：执行前必读 [references/benchmarks-and-pitfalls.md](references/benchmarks-and-pitfalls.md)。**严禁**用 JSON 包 Python+LaTeX 出题；**严禁**在 32K 截断下宣称 ZPD 难度；**严禁**用裸字符串拼接把候选代码当 `__main__` 跑单测。
 
-### Step 1｜XML 4 标签双路造题 + 沙盒 Stub 突变 + 2 轮 Traceback 自修 + 去污
-- **协议**：用 `<meta> / <problem> / <reference_code> / <test_suite>` 4 标签 + `thinking={"type": "disabled"}` SSE 流式（解析 `100%`）；跨批使用 `--seed-offset` 并按 `(g_idx + g_idx // len(seeds)) % 3` 自动轮换演化策略。
-- **反作弊单测铁律**：强制 `>=6` 条围绕解析极限/守恒律/对称性/交叉核验的 `assert`（禁口算魔法小数），且必须通过 **AST Stub 突变门控**（将 `reference_solution` 所有函数体改为 `return None` 后单测必须失败）。
-- **2 轮自修**：把精准沙盒 `stderr` 尾部喂回无思考修复（`T=0.35`），可用率稳定从 `~24.8%` 翻倍至 **`57.2%–57.3%`**；随后过基准 13-gram 去污与 SHA-256 去重。
+### Step 1｜四源异构 XML 4 标签造题 + `[MULTI_ASSERT_DIAG]` 沙盒/微扰门控 + 2 轮自修 + 防雷同去污
+- **四源异构防坍缩（告别单一小种子池反复改写）**：扩至 `10K+` 时，采用 **Source A 外源公开高难理科种子（`--mode-source ext_stem`，如 Nemotron/CHIMERA） + Source B 17 个沙盒实装科研库专题（`--extended-topics --max-per-topic 35`） + Source C 存量长尾无单测题升维（`--mode-source stock_assert_upgrade`） + Source D `18%–20%` `Pass@4=4/4` 紧凑（`<=14.5K`）学生真会题稳底盘**，构建 **`20% 稳底盘 : 55% 过思考/高方差 ZPD : 25% 硬盲区`** 三层难度金字塔。
+- **反作弊与全断言聚合诊断**：强制 `>=6` 条守恒律/极限/对称性 `assert` + **AST Stub 突变门控** + 可选 **`--numeric-perturb-check`（返回值 `*1.15+0.05` 微扰必挂）**；默认开启 **`[MULTI_ASSERT_DIAG]` 全断言收集重写**，一次沙盒跑完列出全部失败 `assert` 行号与异常，使 2 轮修复可用率从 `57.2%` 跃升至 **`66.8%–69.9%`**；随后过基准 13-gram 去污、专题上限（`--max-per-topic 35`）与归一化 AST Jaccard 去重（`--max-ast-jaccard 0.80`）。
 
 ```bash
 OUT=./runtime/track_b_batch_k
@@ -69,8 +68,8 @@ python3 skills/exec-assert-code-synth/scripts/synth_and_repair_exec_assert.py --
   --out-dir "$OUT" --decontam-dir /path/to/eval_stems_dir
 ```
 
-### Step 2｜闭卷高思考蒸馏 + 100% 可执行 `assert` 判分
-- **物理闭卷**：蒸馏时**彻底丢弃 `reference_solution` 与 `test_suite`**，仅喂干净 `<problem>`（遇品牌词自动静默重采）。
+### Step 2｜环境代理感知双教师闭卷蒸馏 + 100% 可执行 `assert` 判分
+- **物理闭卷与双教师混合**：蒸馏时**彻底丢弃 `reference_solution` 与 `test_suite`**，仅喂干净 `<problem>`（遇品牌词自动静默重采）；支持 `--secondary-model` + `--secondary-ratio 0.20` 哈希混合双教师（如 `DeepSeek` + `Kimi-3.1`），且内置环境代理感知 HTTP 客户端（内网直连、外网自动走 `HTTPS_PROXY`）。
 - **零裁判噪声判分**：在离线容器里以模块命名空间（`__name__ = "candidate_solution"`）加载闭卷代码并执行 `test_suite`，同时要求 `finish_reason == "stop"`、无 `NaN/Inf`、无品牌词/裸 `<think>`/嵌套 XML 标签（实测过审率稳定 **`84.4%–87.0%`**）。
 
 ```bash
@@ -81,9 +80,9 @@ docker run --rm --network none --read-only --tmpfs /tmp:rw,size=4g -e MPLCONFIGD
   python3 /bscripts/distill_and_assert_grade.py --mode grade --out-dir /work --jobs 24 --timeout 12
 ```
 
-### Step 3｜官方 `65K` 均衡无偏四象限 ZPD 定标（严禁 32K 误判）
-- 从放量批次按 `Evol/Repo` 50/50 交错抽取 `300–360` 题，在 `max_tokens=65536`、`wall_timeout=1200s`、相同 `CLEAN_PROD_SYSTEM` 下跑目标学生 `Pass@1`。
-- 精确输出 `hard_zpd`（学生败 / 教师过）、`overthink_compress`（学生过但 `>32K` 或 `>=2×` 教师）与 `general_verified` 占比。
+### Step 3｜官方 `65K` 均衡无偏四象限 ZPD 定标与 `+50pt` 黄金验收标尺
+- 从放量批次按 `Evol/Repo` 50/50 交错抽取 `300–360` 题，在 `max_tokens=65536`、`wall_timeout=1200s`、相同 `CLEAN_PROD_SYSTEM` 下跑目标学生（如 `Qwen3.8-Next`）`Pass@1`。
+- **黄金区分度验收标尺（`5,479` 包独立验收实证）**：理想交付区间为 **基线 `Qwen3.8-Next Pass@1 = 34.5%`（留 ~1/3 会做题稳分布底盘） vs 双教师 `Kimi-3.1 = 85.0%` / `DeepSeek = 87.0%`**，锁定 **`+50.5 ~ +52.5pt` 净提分空间**与 `0/500` 扰动负控零误放。
 
 ```bash
 python3 skills/exec-assert-code-synth/scripts/screen_student_65k.py --mode infer \

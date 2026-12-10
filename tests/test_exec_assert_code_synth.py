@@ -266,3 +266,66 @@ def test_5to1_mixer_and_single_directory_verifier_packaging(tmp_path: Path):
     assert summary["evaluated"] == 2
     assert summary["passed"] == 2
     assert summary["pass_rate_pct"] == 100.0
+
+
+def test_multi_assert_diag_and_numeric_perturbation_and_anti_homogeneity(tmp_path: Path):
+    syn = _load("synth_and_repair_exec_assert")
+    dist = _load("distill_and_assert_grade")
+
+    # 1) [MULTI_ASSERT_DIAG] reports ALL failing top-level assertions in a single sandbox run
+    broken_rec = {
+        "synth_id": "multi_fail_1",
+        "ok": True,
+        "problem_description": "Implement `add_one(x)`.",
+        "reference_solution": "def add_one(x):\n    return x + 2\n",
+        "test_suite": (
+            "assert add_one(0) == 1, 'ERR_FIRST_ASSERT'\n"
+            "assert isinstance(add_one(1), int)\n"
+            "assert add_one(10) == 11, 'ERR_THIRD_ASSERT'\n"
+            "assert add_one(-1) == 0, 'ERR_FOURTH_ASSERT'\n"
+            "assert add_one(5) > 0\n"
+        ),
+    }
+    res_multi = syn.eval_sandbox_record(broken_rec, min_asserts=5, timeout=5.0, collect_all_asserts=True)
+    assert res_multi["verified_usable"] is False
+    assert "[MULTI_ASSERT_DIAG] 3/5 top-level assertions failed" in res_multi["stderr"]
+    assert "ERR_FIRST_ASSERT" in res_multi["stderr"]
+    assert "ERR_FOURTH_ASSERT" in res_multi["stderr"]
+
+    # 2) --numeric-perturb-check blocks overly loose tolerances (e.g. < 1000.0) that fail Stub but pass *1.15+0.05 drift
+    loose_rec = {
+        "synth_id": "loose_tol_1",
+        "ok": True,
+        "problem_description": "Implement ` wave_speed(T, rho) `.",
+        "reference_solution": "def wave_speed(T, rho):\n    return (T / rho) ** 0.5\n",
+        "test_suite": "\n".join([f"assert abs(wave_speed({i + 1}.0, 1.0) - {(i + 1) ** 0.5}) < 500.0" for i in range(6)]),
+    }
+    assert syn.eval_sandbox_record(loose_rec, min_asserts=5, timeout=5.0, numeric_perturb_check=False)["verified_usable"] is True
+    res_pert = syn.eval_sandbox_record(loose_rec, min_asserts=5, timeout=5.0, numeric_perturb_check=True)
+    assert res_pert["verified_usable"] is False
+    assert res_pert["fail_reason"] == "loose_tolerance_passed_on_numeric_perturbation"
+
+    # 3) Variable-normalized AST Jaccard & per-topic cap enforce diversity in decontam
+    code_1 = "def f(a, b):\n    c = a * a + b * b\n    return c ** 0.5\n"
+    code_2 = "def renamed_hypot(x, y):\n    z = x * x + y * y\n    return z ** 0.5\n"
+    assert syn.compute_normalized_ast_jaccard(code_1, code_2) > 0.90
+
+    d_dir = tmp_path / "decontam_cap"
+    d_dir.mkdir()
+    usable_items = [
+        {"synth_id": "s1", "topic_key": "scipy:01", "problem_description": "Unique problem alpha one", "reference_solution": code_1},
+        {"synth_id": "s2", "topic_key": "scipy:01", "problem_description": "Unique problem alpha two", "reference_solution": code_2},
+        {"synth_id": "s3", "topic_key": "scipy:01", "problem_description": "Unique problem alpha three", "reference_solution": "def g(n):\n    return sum(i*i for i in range(n))\n"},
+    ]
+    (d_dir / "scale_usable_problems.jsonl").write_text("\n".join(json.dumps(u) for u in usable_items) + "\n", encoding="utf-8")
+    assert syn.main(["--mode", "decontam", "--out-dir", str(d_dir), "--max-per-topic", "1", "--max-ast-jaccard", "0.80"]) == 0
+    kept = [json.loads(l) for l in (d_dir / "scale_usable_decontam.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert [k["synth_id"] for k in kept] == ["s1"]
+
+    # 4) Intranet direct routing & deterministic dual-teacher mixing
+    assert syn.is_direct_intranet_host("127.0.0.1") is True
+    assert syn.is_direct_intranet_host("10.0.0.1") is True
+    assert syn.is_direct_intranet_host("api.example.com") is False
+    picks = {dist.select_teacher_for_item(f"item_{i}", "deepseek-v4.1-flash-1017", "kimi-k3.1-pro", 0.25) for i in range(40)}
+    assert picks == {"deepseek-v4.1-flash-1017", "kimi-k3.1-pro"}
+

@@ -72,3 +72,15 @@ When external WAN connectivity to cross-family teacher APIs degrades or drops wh
 3. **Two-Phase Execution (`--phase gpu` vs. `--phase cpu-judge`) & Immediate Dedicated-GPU Teardown**:
    - Decouple pipeline scripts into `--phase gpu` (all student/judge GPU inference with `fcntl.flock` crash-safe JSONL checkpointing) and `--phase cpu-judge` (offline 4-layer scaffold hygiene audit, sibling auto-swap, `Stop-DPO` pair building, D² coreset sampling, tokenizer pre-flight, and standalone verifier packaging).
    - **The instant `--phase gpu` exits, tear down dedicated GPU servers and programmatically verify `0 MiB` VRAM usage (`FREE`)** across every dedicated GPU *before* running `--phase cpu-judge` or writing final reports.
+
+---
+
+## 5. Four-Source Anti-Homogeneity Scaling, `+50pt` Acceptance Calibration & `16:9` Pure-Chart Reporting
+
+1. **Golden Acceptance Discrimination Calibration (`Qwen3.8-Next 34.5%` vs `Kimi-3.1 85.0% / DeepSeek 87.0%`)**:
+   - Independent baseline acceptance on the `5,479`-row scientific coding pack established the target teachable zone: **Student `Pass@1 ~ 30%–38%` (`34.5%`) vs. Frontier Teachers `>= 85%` (`85.0% / 87.0%`)**, opening a **`+50.5pt ~ +52.5pt` net discrimination gap** with `0 / 500 = 0.00%` perturbed-Gold false accepts.
+2. **Four-Source Heterogeneous Scaling & `20% : 55% : 25%` Difficulty Pyramid**:
+   - Never scale to `10K+` by repeatedly mutating a small internal seed set or packing `100%` unsolvable `0/4` problems (which shifts token-length priors and harms base calibration).
+   - Combine **4 orthogonal sources** (External Public High-Difficulty STEM, Introspected Multi-Library/Sub-Topic Synthesis capped at `<= 35/topic`, Stock Long-Tail Deterministic-Verifier Upgrades, and **`~18%–20%` Proven `4/4` Fast-Clean `<= 14.5K` On-Policy Student Anchors**) forming a **`20% Anchor : 55% Overthink/Boundary ZPD : 25% Hard Blindspot`** pyramid, gated by **Prompt Embedding Cosine `<= 0.85` + Normalized AST Jaccard `<= 0.80`**.
+3. **`16:9` Widescreen Single-Column 5-Chart Executive Reporting (`scripts/render_widescreen_report.py`)**:
+   - For projector reviews (`1920×1080`), eliminate multi-column small-card walls, top KPI text boxes,prose summary paragraphs, and academic order-drift side-tracks; use `max-width: 1420px` + wide `SVG viewBox="0 0 1240 ..."` across 5 sequential charts (`Acceptance & CoT Compression -> External Benchmarks vs. 4-Rung Main-Track Gap-Amplification Ladder [separating 360-item pool extrapolation from 20-item 100%-teacher self-synth proof and final +52.5pt pack] -> Validation Waterfall -> 4-Quadrant Routing -> C1..C6 Capability Heatmap`).

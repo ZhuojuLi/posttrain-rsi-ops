@@ -2,7 +2,8 @@
 """Closed-book high-thinking distillation + module-isolated executable-assert grading for Track B tasks.
 
 Modes:
-  --mode distill : Feed ONLY clean `<problem>` (zero reference_code/test_suite leak) with auto brand-leak retry.
+  --mode distill : Feed ONLY clean `<problem>` (zero reference_code/test_suite leak) via env-proxy-aware HTTP client,
+                   supporting deterministic dual-teacher mixing (e.g. DeepSeek + Kimi-3.1) and auto brand-leak retry.
   --mode grade   : Run inside isolated sandbox using module-namespace isolation (`__name__='candidate_solution'`)
                    so optional `__main__` demos never false-fail official `test_suite` asserts, preserving `err[-800:]`.
 """
@@ -12,7 +13,8 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import http.client
+import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -24,7 +26,9 @@ import tempfile
 import threading
 import time
 from typing import Any
+import urllib.error
 import urllib.parse
+import urllib.request
 
 CLEAN_PROD_SYSTEM = (
     "You are an expert scientific programmer in Python 3. Read the problem carefully and implement a complete, "
@@ -65,8 +69,34 @@ def load_env_key(env_file: Path | None, key_var: str, fallback: str = "EMPTY") -
     return fallback
 
 
+def is_direct_intranet_host(hostname: str | None) -> bool:
+    h = (hostname or "").strip().lower()
+    if not h or h in {"localhost", "ip6-localhost"} or h.endswith(".local") or h.endswith(".internal"):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    except ValueError:
+        return False
+
+
+def build_http_opener(url: str) -> urllib.request.OpenerDirector:
+    """Bypass proxy for loopback/intranet hosts; honor inherited HTTPS_PROXY for external endpoints."""
+    host = urllib.parse.urlparse(url).hostname
+    if is_direct_intranet_host(host):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener()
+
+
+def select_teacher_for_item(synth_id: str, primary_model: str, secondary_model: str | None, secondary_ratio: float) -> str:
+    if not secondary_model or secondary_ratio <= 0.0:
+        return primary_model
+    bucket = int(hashlib.sha256(synth_id.encode("utf-8")).hexdigest()[:8], 16) % 10000
+    return secondary_model if bucket < int(round(secondary_ratio * 10000)) else primary_model
+
+
 def call_teacher_high(base_url: str, api_key: str, model: str, prompt: str, wall_timeout: float) -> dict[str, Any]:
-    u = urllib.parse.urlparse(base_url.rstrip("/") + "/chat/completions")
+    endpoint = base_url.rstrip("/") + "/chat/completions"
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": CLEAN_PROD_SYSTEM}, {"role": "user", "content": prompt}],
@@ -77,53 +107,52 @@ def call_teacher_high(base_url: str, api_key: str, model: str, prompt: str, wall
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    conn = (
-        http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=180)
-        if u.scheme == "https"
-        else http.client.HTTPConnection(u.hostname, u.port or 80, timeout=180)
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        method="POST",
     )
+    opener = build_http_opener(endpoint)
     t0 = time.monotonic()
     rc_p, ct_p, usage, fr = [], [], {}, None
     try:
-        conn.request(
-            "POST",
-            u.path,
-            body=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        )
-        resp = conn.getresponse()
-        if resp.status != 200:
-            raise RuntimeError(f"HTTP {resp.status}: {resp.read().decode('utf-8', 'replace')[:200]}")
-        for raw_ln in resp:
-            if time.monotonic() - t0 > wall_timeout:
-                raise TimeoutError(f"wall_timeout({int(wall_timeout)}s)")
-            ln = raw_ln.decode("utf-8", "replace").strip()
-            if not ln.startswith("data:"):
-                continue
-            ds = ln[5:].strip()
-            if ds == "[DONE]":
-                break
-            try:
-                ch_obj = json.loads(ds)
-            except json.JSONDecodeError:
-                continue
-            if ch_obj.get("usage"):
-                usage = ch_obj["usage"]
-            ch = (ch_obj.get("choices") or [{}])[0]
-            if ch.get("finish_reason"):
-                fr = ch["finish_reason"]
-            d = ch.get("delta") or {}
-            if d.get("reasoning_content"):
-                rc_p.append(str(d["reasoning_content"]))
-            elif d.get("reasoning"):
-                rc_p.append(str(d["reasoning"]))
-            if d.get("content"):
-                ct_p.append(str(d["content"]))
-    finally:
-        conn.close()
+        with opener.open(req, timeout=180) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"HTTP {resp.status}: {resp.read().decode('utf-8', 'replace')[:200]}")
+            for raw_ln in resp:
+                if time.monotonic() - t0 > wall_timeout:
+                    raise TimeoutError(f"wall_timeout({int(wall_timeout)}s)")
+                ln = raw_ln.decode("utf-8", "replace").strip()
+                if not ln.startswith("data:"):
+                    continue
+                ds = ln[5:].strip()
+                if ds == "[DONE]":
+                    break
+                try:
+                    ch_obj = json.loads(ds)
+                except json.JSONDecodeError:
+                    continue
+                if ch_obj.get("usage"):
+                    usage = ch_obj["usage"]
+                ch = (ch_obj.get("choices") or [{}])[0]
+                if ch.get("finish_reason"):
+                    fr = ch["finish_reason"]
+                d = ch.get("delta") or {}
+                if d.get("reasoning_content"):
+                    rc_p.append(str(d["reasoning_content"]))
+                elif d.get("reasoning"):
+                    rc_p.append(str(d["reasoning"]))
+                if d.get("content"):
+                    ct_p.append(str(d["content"]))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:200]
+        raise RuntimeError(f"HTTP {e.code}: {body}") from None
+
     rc, ct = "".join(rc_p), "".join(ct_p)
     cd = usage.get("completion_tokens_details") or {}
     return {
+        "teacher_model": model,
         "finish_reason": fr,
         "reasoning_content": rc,
         "content": ct,
@@ -136,6 +165,7 @@ def call_teacher_high(base_url: str, api_key: str, model: str, prompt: str, wall
 
 def run_distill(args: argparse.Namespace) -> int:
     api_key = load_env_key(args.env_file, args.key_var)
+    sec_key = load_env_key(args.secondary_env_file or args.env_file, args.key_var, fallback=api_key)
     probs = [json.loads(l) for l in (args.out_dir / "scale_usable_decontam.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     out_p = args.out_dir / "scale_teacher_rollouts.jsonl"
     done_ids = (
@@ -159,10 +189,12 @@ def run_distill(args: argparse.Namespace) -> int:
             if pr is None:
                 q.task_done()
                 return
+            chosen_model = select_teacher_for_item(pr["synth_id"], args.model, args.secondary_model, args.secondary_ratio)
+            chosen_key = sec_key if (args.secondary_model and chosen_model == args.secondary_model) else api_key
             best, err = None, None
             for att in range(3):
                 try:
-                    res = call_teacher_high(args.base_url, api_key, args.model, pr["problem_description"], args.wall_timeout)
+                    res = call_teacher_high(args.base_url, chosen_key, chosen_model, pr["problem_description"], args.wall_timeout)
                     best = res
                     txt = (res["reasoning_content"] or "") + "\n" + (res["content"] or "")
                     if (
@@ -224,7 +256,16 @@ def grade_rollout_record(r: dict[str, Any], pr: dict[str, Any], timeout: float =
     bt = bool(BARE_THINK_RE.search(rc_txt) or BARE_THINK_RE.search(ct_txt))
     xl = bool(XML_LEAK_RE.search(pdesc + "\n" + rc_txt + "\n" + ct_txt))
     odd_f = (ct_txt.count("```") % 2 != 0)
-    base = {"synth_id": sid, "track": pr["track"], "finish_reason": r.get("finish_reason"), "brand_hits": bh, "bare_think": bt, "xml_leak": xl, "odd_fence": odd_f}
+    base = {
+        "synth_id": sid,
+        "track": pr["track"],
+        "teacher_model": r.get("teacher_model"),
+        "finish_reason": r.get("finish_reason"),
+        "brand_hits": bh,
+        "bare_think": bt,
+        "xml_leak": xl,
+        "odd_fence": odd_f,
+    }
     if not code.strip():
         return {**base, "assert_pass": False, "admitted": False, "status": "no_code"}
     try:
@@ -253,8 +294,11 @@ def grade_rollout_record(r: dict[str, Any], pr: dict[str, Any], timeout: float =
 
 def run_grade(args: argparse.Namespace) -> int:
     probs = {json.loads(l)["synth_id"]: json.loads(l) for l in (args.out_dir / "scale_usable_decontam.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()}
+    rollout_file = args.out_dir / "scale_teacher_rollouts.jsonl"
+    if not rollout_file.exists() and (args.out_dir / "scale_ds1017_rollouts.jsonl").exists():
+        rollout_file = args.out_dir / "scale_ds1017_rollouts.jsonl"
     dedup = {}
-    for ln in (args.out_dir / "scale_teacher_rollouts.jsonl").read_text(encoding="utf-8").splitlines():
+    for ln in rollout_file.read_text(encoding="utf-8").splitlines():
         if ln.strip():
             o = json.loads(ln)
             dedup[o["synth_id"]] = o
@@ -279,6 +323,7 @@ def run_grade(args: argparse.Namespace) -> int:
                 "id": sid,
                 "track": probs[sid]["track"],
                 "strategy": probs[sid].get("strategy"),
+                "teacher_model": r.get("teacher_model"),
                 "messages": [
                     {"role": "system", "content": CLEAN_PROD_SYSTEM},
                     {"role": "user", "content": probs[sid]["problem_description"]},
@@ -304,8 +349,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mode", required=True, choices=["distill", "grade"])
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--base-url", type=str, default=os.environ.get("TEACHER_BASE_URL") or os.environ.get("LLM_BASE_URL") or "http://127.0.0.1:8000/v1")
-    p.add_argument("--model", type=str, default=os.environ.get("TEACHER_MODEL") or "strong-teacher-model")
+    p.add_argument("--model", type=str, default=os.environ.get("TEACHER_MODEL") or "deepseek-v4.1-flash-1017")
+    p.add_argument("--secondary-model", type=str, default=os.environ.get("SECONDARY_TEACHER_MODEL") or None, help="Optional secondary teacher (e.g. kimi-k3.1-pro) for dual-family diversity.")
+    p.add_argument("--secondary-ratio", type=float, default=0.0, help="Deterministic share [0.0..1.0] routed to --secondary-model (e.g. 0.20).")
     p.add_argument("--env-file", type=Path, default=None)
+    p.add_argument("--secondary-env-file", type=Path, default=None)
     p.add_argument("--key-var", type=str, default="LLM_API_KEY")
     p.add_argument("--workers", type=int, default=32)
     p.add_argument("--wall-timeout", type=float, default=600.0)

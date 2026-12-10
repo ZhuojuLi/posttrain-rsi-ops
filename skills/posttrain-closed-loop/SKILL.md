@@ -10,7 +10,9 @@ description: >-
   stripped-scaffold zero-trace hygiene gate with sibling-rollout auto-swap and zero-cost Stop-DPO pair
   building, reasoning-conditioned zero-generation PPL anomaly pre-screening, a 3-axis multi-label
   cross-benchmark capability coordinate mapper (C1..C6 x Subject/Modality x M1..M4 with 0.0pp order-drift
-  stability & 3-View focal-cell selection), and safe ms-swift Thinking-SFT normalization & pre-flight auditing.
+  stability & 3-View focal-cell selection), safe ms-swift Thinking-SFT normalization & pre-flight auditing,
+  4-source anti-homogeneity scaling (20:55:25 difficulty pyramid + +50pt gap calibration), and a zero-dependency
+  16:9 widescreen pure-chart HTML conference report generator.
 ---
 
 # Automated Post-Training Data Closed Loop（跨领域 Thinking SFT + RLVR 自动化数据闭环）
@@ -40,7 +42,8 @@ description: >-
 | Stage 3/4 分流与 D² 采样 | [scripts/partition_and_d2_curate.py](./scripts/partition_and_d2_curate.py) | `fcntl.flock` + 残尾 `truncate()` 自愈 + UUIDv5 血缘；`k=16` 选择题二项检验；`0/4` 盲审队列 vs `1–3/4` 50/50 零重叠 SFT/RLVR 切分（内置 4 层零痕迹检查）+ TF-IDF/Embedding **D² 多样性采样**与 `verify-replay` |
 | Stage 3.5 零痕迹门禁 & Stop-DPO | [scripts/scaffold_hygiene_and_stop_dpo.py](./scripts/scaffold_hygiene_and_stop_dpo.py) | **4 层去脚手架零痕迹门禁（`audit-rescued`）**：题干未现词拦截、剥离规格 4-gram/归因反查、变体致谢拦截、`rtok>=500` 与开放 Rubric 核心名词锚定 + 同题兄弟轨迹自动替换；**零成本 `Stop-DPO` 配对（`build-stop-dpo`）** |
 | Stage 5 Swift 归一化预检 | [scripts/swift_prep_and_audit.py](./scripts/swift_prep_and_audit.py) | 修复 2048 静默抹空 `<think>` 与 `KeyError: 'tools'`；默认 `max_thinking_tokens=65536`、`reasoning_effort="xhigh"`、Unicode `NFC`、`uuid` 保留、拦截裸短答 PPL 降权及 `train/val` 零 SHA256 重叠终检 |
-| 离线回归测试套件 | [tests/test_posttrain_closed_loop.py](../../tests/test_posttrain_closed_loop.py) | 覆盖全部实证深坑修复、负对照、二项检验、4 层去脚手架门禁、兄弟替换、`Stop-DPO`、D² `TV` 与 Swift 预检的零成本单测 |
+| Stage 5.5 宽屏纯图表周报 | [scripts/render_widescreen_report.py](./scripts/render_widescreen_report.py) | 零依赖生成 `16:9` 横屏投影（`1420px / SVG viewBox 1240`）单列 5 图 HTML 汇报页（严格区分抽样外推差距与自造题放大差距），内置公网路径/IP/密钥零泄漏自检与 `--selftest` |
+| 离线回归测试套件 | [tests/test_posttrain_closed_loop.py](../../tests/test_posttrain_closed_loop.py) | 覆盖全部实证深坑修复、负对照、二项检验、4 层去脚手架门禁、兄弟替换、`Stop-DPO`、D² `TV`、Swift 预检与宽屏图表渲染的单测 |
 
 ---
 

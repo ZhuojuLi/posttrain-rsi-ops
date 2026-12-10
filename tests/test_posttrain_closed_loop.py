@@ -17,6 +17,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 import decontaminate_v2 as decontam  # noqa: E402
 import partition_and_d2_curate as router  # noqa: E402
 import ppl_anomaly_prescreen as ppl_pre  # noqa: E402
+import render_widescreen_report as wrep  # noqa: E402
 import scaffold_hygiene_and_stop_dpo as sh_dpo  # noqa: E402
 import swift_prep_and_audit as sprep  # noqa: E402
 import typed_verifier as tver  # noqa: E402
@@ -1203,6 +1204,33 @@ class TestScaffoldHygieneAndStopDPO(unittest.TestCase):
             self.assertEqual(len(swift_rows), 2)
             self.assertIn("rejected_response", swift_rows[0])
             self.assertNotIn("chosen", swift_rows[0])
+
+
+class TestWidescreenPureChartReport(unittest.TestCase):
+    def test_widescreen_report_selftest_and_cli_hygiene_gate(self) -> None:
+        st = wrep.run_selftest()
+        self.assertTrue(st["passed"], f"Widescreen report selftest failed: {st}")
+        self.assertEqual(wrep.main(["--selftest"]), 0)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            tmpl_p = td_p / "metrics.json"
+            out_p = td_p / "site" / "index.html"
+            self.assertEqual(wrep.main(["--write-template", str(tmpl_p), "--out-html", str(out_p)]), 0)
+            html_txt = out_p.read_text(encoding="utf-8")
+            self.assertIn("max-width: 1420px", html_txt)
+            self.assertIn("Qwen3.8-Next", html_txt)
+            self.assertIn("Kimi-3.1", html_txt)
+            self.assertIn("DeepSeek", html_txt)
+            self.assertIn("360 题官方 65K 抽样外推", html_txt)
+            self.assertIn("20 题自造新题闭卷验质", html_txt)
+
+            bad = json.loads(tmpl_p.read_text(encoding="utf-8"))
+            bad["deliverables"][0]["rel_path"] = "/" + "mnt/data/internal/dataset.jsonl"
+            bad_p = td_p / "bad_metrics.json"
+            bad_p.write_text(json.dumps(bad, ensure_ascii=False), encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                wrep.main(["--metrics-json", str(bad_p), "--out-html", str(td_p / "bad.html")])
 
 
 if __name__ == "__main__":

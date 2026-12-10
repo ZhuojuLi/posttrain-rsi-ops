@@ -243,7 +243,36 @@ python3 skills/posttrain-closed-loop/scripts/swift_prep_and_audit.py prep \
   --output ./runtime/delivery/train.ready.jsonl \
   --reasoning-effort xhigh --max-thinking-tokens 65536 \
   --overlong-policy error --report ./runtime/delivery/preflight_audit.json
+
+# 7) 阶段 5.5（周会/验收汇报）：一键生成 16:9 横屏宽幅（1420px / SVG 1240）单列 5 图纯图表 HTML 汇报页
+python3 skills/posttrain-closed-loop/scripts/render_widescreen_report.py --selftest
+python3 skills/posttrain-closed-loop/scripts/render_widescreen_report.py \
+  --write-template ./runtime/report_metrics.json \
+  --out-html ./runtime/report_site/index.html
 ```
+
+---
+
+## 五、从 5,479 验收包扩至 10,000+ 的四源防同质化策略与 16:9 纯图表汇报法
+
+### 1. 什么才算“真正验收过关的好数据”？（黄金区分度标尺）
+在 `5,479` 条科学代码包的独立验收中，实测确立了极具指导意义的黄金标尺：
+- **基线模型（`Qwen3.8-Next`）`Pass@1`：`34.5%`**
+- **双教师标杆（`Kimi-3.1` / `DeepSeek`）`Pass@1`：`85.0%` / `87.0%`**
+- **净可教提分空间：`+50.5 pt ~ +52.5 pt`**（配合 `500` 次扰动错解负控 `0` 误放）
+
+为什么基线不是 `0%` 而是 `~1/3`？如果训练集 100% 全塞学生完全不会的极难题，会破坏模型对常规任务的长度先验与底盘稳定性；保留 **~20% `Pass@4 = 4/4` 紧凑（`<= 14.5K`）真会题稳底盘 + 55% 过思考压缩/高方差边界题 + 25% 硬盲区突破题**，既守住原生能力不退化，又留出 50+ 个百分点的确定性涨分空间。
+
+### 2. 扩充到 10,000+ 时如何防止“自造题越造越像”？
+- **四源异构供题**：拒绝在几百道内部种子上无限套娃改写，组合 ① 外源公开高难理科种子代码化、② 17 个真实科学计算库 API 专题新造（单专题硬上限 `<= 35` 题）、③ 存量长尾无单测好题补写确定性 `assert` 升维、④ `~20%` `4/4` 紧凑会做题稳底盘。
+- **`[MULTI_ASSERT_DIAG]` 全断言聚合诊断**：沙盒改写顶层 `assert` 一次性汇总全部失败断言，避免两轮自修“打地鼠”，实测将两轮修复可用率从 `57.2%` 提升至 **`66.8%–69.9%`**。
+- **双重防雷同门禁**：合包强制执行 **题干 Embedding 余弦相似度 `<= 0.85`** 与 **变量归一化 AST 结构 Jaccard `<= 0.80`**。
+
+### 3. 16:9 横屏投影全图表汇报法（`render_widescreen_report.py`）
+技术评审与周会投影（`1920×1080`）最忌多列小卡片墙、顶部干巴巴的数字框与大段解释文字。我们固化为 **`1420px` 宽幅单列 + 原生 `SVG viewBox 1240` 五图叙事流**（汇报人现场口播，图表一滚到底）：
+1. **图 01 核心结论**：直接亮独立验收对比柱图（`34.5% → 85% / 87%`）与同题思考减重对比；
+2. **图 02 多榜摸底 vs 造数主战场四级差距放大阶梯**：左看外部榜单摸底差距，右看主战场如何从「① 原池底数（75% 已会）→ ② `360` 题抽样外推原池差距（+39.7pt）→ ③ `20` 题自造新题验证老师 100% 满分且拉开差距 → ④ `5,479` 终版混配包把差距放大锁定至 +52.5pt」；
+3. **图 03 Validation 沙盒粗筛瀑布图** → **图 04 答对/答错四路分层树** → **图 05 细错因归纳通用 `C1..C6` 六大原子能力分桶热力图**（省去汇报页上的顺序漂移等方法学支线，把质检详表与真题原话收进折叠抽屉）。
 
 更多工程细节与实测参数请参阅：
 - 2026 H2 三轴多标签跨基准能力坐标与焦点问题选取规范（`C1..C6 × Subject/Modality × M1..M4`）：[skills/posttrain-closed-loop/references/universal-7bucket-taxonomy-2026h2.md](../skills/posttrain-closed-loop/references/universal-7bucket-taxonomy-2026h2.md)
