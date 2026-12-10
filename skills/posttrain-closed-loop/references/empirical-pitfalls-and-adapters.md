@@ -1,0 +1,45 @@
+# Empirical Pitfalls, Hard Gates & Pluggable Domain Adapters
+
+> Distilled from controlled empirical validation across 5,479 SciCode Thinking-SFT trajectories, 500 offline Docker negative-control sandbox runs, 99,631 prompt-logprob PPL records, 15,429 multi-domain benchmark stems, and 8 candidate STEM/multimodal seed corpora.
+
+---
+
+## 1. Five High-Impact Empirical Traps Intercepted Before Production
+
+| Trap ID | Failure Mechanism Observed in Raw Audits | Quantitative Blast Radius | Enforced Countermeasure in `posttrain-closed-loop` |
+| :--- | :--- | :--- | :--- |
+| **Trap 1: Silent `<think>` Wiping at 2,048 Tokens** | Legacy SFT preprocessors defaulting to `filter_overlong_thinking: true` + `max_thinking_tokens: 2048` + `show_overlong_thinking: false` overwrite every long chain into `<think>\n\n</think>` (`loss=False`), plus crash with `KeyError: 'tools'` when `"tools"` is omitted. | Silently wiped **10/10 (100%)** real SciCode chains (`8.5K–73.8K` chars) and ~100% of frontier STEM derivations (`avg_rtok ~ 31.8K`). | `swift_prep_and_audit.py` enforces `max_thinking_tokens >= 4096` (default **`65536`**), explicit `--overlong-policy {error,drop,flag}` (never writes silent empty `<think></think>`), and safe `record.get("tools") or []`. |
+| **Trap 2: Bare-Short-Answer PPL Loss Downweighting & Line-Index Drop** | Computing prompt-logprob PPL after stripping `<think>` (`enable_thinking=False`), downweighting `loss_scale` when `ppl > 2.0`, and enforcing `score.line == original.line` when joining filtered subsets. | Weakly correlated with 5-dim quality (`Spearman = -0.1102`), **strongly anti-correlated with answer length (`Spearman = -0.7071, p = 0`)**: downweights **50.6%** (`10,487/20,737`) of `5/5/5/5/5` STEM items and **95.2%** of 1–10 token `\boxed{}` answers (exact 3-token answer `((7))` scored `PPL = 679.32`), while strict line matching silently dropped **99,630 / 99,632** filtered scores. | `swift_prep_and_audit.py` blocks bare-short-answer PPL downweighting; `ppl_anomaly_prescreen.py` conditions answers on `<think>` (`--include-thinking`), joins strictly by `uuid`, and stratifies across `turn_type x length_bucket` (`short_<=16tok / medium_17_256tok / long_>256tok`) solely for `ok \| issue \| uncertain` anomaly triage. |
+| **Trap 3: Matrix/Import 13-gram False Positives & Multimodal Blindspot** | Punctuation-stripping normalization turns `np.array([[0,1,1],[0,1,0],...])` into `0 1 1 0 1 0...` 13-grams, while `isinstance(content, str)` skips OpenAI/Anthropic multimodal list-of-blocks `content`. | Flagged **`52 / 5,479` (`0.95%`)** clean SciCode items—**52/52 (100%) false positives** (`51` digit/1-char matrix sequences + `1` `import pandas as pd import numpy as np...` header)—while missing multimodal list prompts completely. | `decontaminate_v2.py` exempts low-entropy numeric/1-char/LaTeX 13-grams (`>=70%` math tokens) and Python import headers (`52 -> 0` FPs on `5,479` rows) while recursively extracting multimodal `text` blocks. |
+| **Trap 4: Dirty Community Golds, Toy Distillations & Mocked Globals** | Trusting surface metadata (`verifier_passed=True`, `quality_score >= 9.0`, or `50/50` sandbox pass) without opening raw problems or checking gold alignment. | • Toy synthetic corpus: `3,918/3,918` trivial fixtures + `59/191` `FileNotFoundError` tool runs marked `verifier_passed=True`.<br>• Mocked repo-glue corpus: `15/200 (7.5%)` leaked full solution code in prompt; `117/200` patched `__globals__`.<br>• Physics bilingual corpus: `100/1,224 (8.2%)` numeric answers misaligned with `solution`.<br>• Community VQA: `~33%` bad golds; feeding candidate wrong answers to an LLM judge causes **`76%` (`31/41`) self-bias acceptance**. | Mandatory raw-sample inspection (`>= 8` rows/source) + **Blind Independent Teacher Solve** on `0/4` dead-zone items before rescue + **Perturbed/Sibling-Gold Negative Control (`< 1%` false-accept)** on every verifier. |
+| **Trap 5: Multimodal "Lazy Reading" (`12.4K` vs `37.8K` tok) & MCQ-to-Short-Answer Cliff** | Multimodal reasoning models skip visual transcription and guess prematurely (`avg_rtok = 12.4K` with `0` truncations vs `37.8K` text-only, `-21.5%` accuracy cliff); MCQ option elimination hides final-step sign/unit fragility (`-15.7%` short-answer cliff). | Multimodal accuracy drops from `58.1%` (text) to `36.6%` (`20.0%` in BioMed vision); 4-option MCQ `Pass@4 >= 1/4` admits `1 - (3/4)^4 = 68.4%` random guesses as fake RLVR items. | **Text-Only Blind Shortcut Filter** + **Mandatory Visual-Evidence Transcription Preamble** in `<think>` + **Option-Stripping (`MCQ -> Open Short-Answer`)** on calculation/unique-entity stems + **`k=16` Exact Binomial Chance Filter (`p < 0.10`)**. |
+
+---
+
+## 2. The 4 Pluggable Domain Adapters (One Core Loop across Code, STEM/HLE, Vision, 3D & Agents)
+
+Keep the 6-stage closed loop invariant (`Decontaminate & Freeze Proxy-Dev -> Source & Shortcut Gate -> Pass@k Competence Sweep -> 0/k Arm A v2 Rescue + 1..k-1/k 50:50 SFT/RLVR Split -> D² Diversity Curation -> Safe Swift Prep & Token Audit`) and swap only four lightweight domain hooks:
+
+### Adapter 1 — Source Risk Tiering & Modality/Protocol Shortcut Filter
+- **Tiering**: Classify sources into `program_synth` (trusted by construction), `official_exam` (trusted), and `community_scraped` (untrusted until independently reproduced above chance or blind-verified by a cross-family teacher).
+- **Vision / Multimodal**: Run 1 pass **without the image**; drop any item solved accurately from text priors alone (`dropped_text_shortcut`). Reject `qa_pair_type == "unanswerable"`.
+- **MCQ Up-Conversion**: Strip options on calculation and unique-entity stems (`is_calculation == True`) to train genuine short-answer derivation; retain options only on inherently comparative stems (`"Which of the following statements is false?"`).
+- **Scientific Code (`exec-assert`)**: Enforce AST Stub-mutation (`return None` must fail `test_suite`) and `>= 6` analytical/invariant assertions so trivial stubs never pass.
+
+### Adapter 2 — Multi-Track Deterministic Verifier + `< 1%` Negative Control
+- **Track 1 (Programmatic / CAS Oracle)**: Module-isolated Python `test_suite` execution (`__name__ = "candidate_solution"`, capturing `err[-800:]` traceback tails) or symbolic CAS equivalence (`typed_verifier.py` `symbolic_cas` via SymPy + AST multi-point evaluation) while keeping student outputs tool-free when target evals forbid tools.
+- **Track 2 (Typed Short-Answer Rules)**: `typed_verifier.py` strict dispatch across `mcq`, `integer` (zero tolerance on counting questions), `numeric` (`max(2% rel, 3% * (axis_y_max - axis_y_min), 5% chart)`), `numeric_expr`, `tuple`, `set`, `sequence`, and negation-guarded `short_str` (`<= 6` words).
+- **Track 3 (Weighted Atomic Rubric)**: `verify_atomic_rubric` over structured `Essential Criteria` (`weight`, `essential`, `required_keywords` / `anchor_regex` / `forbidden_keywords` + `temperature=0, thinking=disabled` deterministic criterion judge) for non-numeric BioMed, engineering, and humanities problems.
+- **Mandatory Gate**: Run `--neg-control` (sibling-gold swap or AST return perturbation `* 1.15 + 0.05`) and require **`false_accept_rate < 0.01`** before admitting items to SFT or RLVR.
+
+### Adapter 3 — Cognitive Structure Enforcement & Pink-Elephant-Free `Arm A v2` Rescue
+- **Never use Raw-Label rewriting (`Arm B`)**: Feeding reference answers/code to the student collapses `<think>` length by `-98%`, leaks `"reconstruct"` in `80%` of traces, and degrades downstream NLL.
+- **`0/k` Dead-Zone Rescue (`Arm A v2`)**:
+  1. Independent teacher solves the raw problem **blind** (purging ~33% mislabeled community items).
+  2. Distill verified conceptual gap into 3–5 **positive declarative methodological/scientific specifications**—zero final answers, zero magic numbers absent from the stem, and zero forbidden meta-words (`hint`, `note`, `avoid`, `never mention`, `reference`, `gold`).
+  3. Student generates closed-book `Pass@4` under the clean production system prompt; **physically strip** the temporary specification from the saved `user` turn; keep the shortest trace passing the deterministic verifier, `META_LEAK_RE`, and an **independent blind consistency judge** (seeing only `raw prompt + <think> + final answer`).
+- **Multimodal Vision Preamble**: Structure `<think>` to begin with `1. Visual Evidence Inventory` (axes, units, scales, legends, landmark coordinates) before `2. Domain Derivation` and `3. Sanity Check`, curing premature `12.4K`-token guessing.
+
+### Adapter 4 — Orthogonal Anti-Collapse Curation & Zero-Overlap Competence Routing
+- **Strict Zero Overlap**: Freeze `Proxy-Dev` SHA256 lockfile before mining. Split `1..(k-1)/k` boundary items **50 / 50 by deterministic `uuid` SHA256 hash** so `UUID(SFT) ∩ UUID(RLVR) = ∅` and `PromptSHA(SFT) ∩ PromptSHA(RLVR) = ∅`.
+- **D² Coreset Fidelity**: Cap `k/k` easy anchors at `<= 10%` of SFT main and curate coresets with `partition_and_d2_curate.py d2-sample`, verifying hidden-attribute Total Variation drift **`TV < 0.043`** (`< 0.05` hard ceiling) and `100%` deterministic replay via `verify-replay`.

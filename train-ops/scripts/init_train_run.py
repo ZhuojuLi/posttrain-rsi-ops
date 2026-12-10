@@ -77,7 +77,7 @@ def init_train_run(
     public_alias: str | None = None,
     warm_start_from: str | None = None,
     model_type: str = "qwen3_5",
-    template: str = "qwen3_8",
+    template: str = "qwen3_thinking",
     chat_template_path: str | None = None,
     train_jsonl: str | None = None,
     train_sha256: str | None = None,
@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--public-alias", default="")
     ap.add_argument("--warm-start-from", default="")
     ap.add_argument("--model-type", default="qwen3_5")
-    ap.add_argument("--template", default="qwen3_8")
+    ap.add_argument("--template", default="qwen3_thinking")
     ap.add_argument("--chat-template-path", default="")
     ap.add_argument("--train-jsonl", default="")
     ap.add_argument("--train-sha256", default="")

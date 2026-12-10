@@ -14,7 +14,7 @@ into a reusable two-stage diagnostic:
     - Zero-leakage canonical task fingerprints (`forbidden_keys.json`, do_not_train=true)
     - Sanitized 3-arm forensic dossier (`case_dossiers.md`, headers/credentials stripped)
 
-  Stage 2 (optional `--deep-review deepseek|kimi|astra`, isolated sandbox):
+  Stage 2 (optional `--deep-review deepseek|kimi|codex`, isolated sandbox):
     - Dispatches a read-only/isolated reviewer worker
       over ONLY the sanitized dossier + JSON summary (never raw transport headers)
     - Outputs `deep_review.json` + `DEEP_REVIEW.md` with per-case win/loss autopsy,
@@ -67,7 +67,7 @@ from data_qa_tools import (  # noqa: E402
     sanitize_obj_for_receipt,
 )
 
-DEFAULT_ASTRA_LAUNCHER = Path(
+DEFAULT_CODEX_LAUNCHER = Path(
     os.environ.get("RETURN_AUDIT_ALT_LAUNCHER", str(REPO_ROOT / "scripts" / "alt-reviewer"))
 )
 DEFAULT_CEPH_LOGS_ROOT = Path(
@@ -1336,7 +1336,7 @@ def render_return_audit_report_md(
 
 
 # ---------------------------------------------------------------------------
-# 4. Stage 2: Optional Isolated Deep-Review Worker (DeepSeek or Astra)
+# 4. Stage 2: Optional Isolated Deep-Review Worker (DeepSeek, Kimi, or Codex)
 # ---------------------------------------------------------------------------
 
 DEEP_REVIEW_REQUIRED_KEYS = {
@@ -1465,7 +1465,7 @@ def validate_deep_review_doc(path: Path, expected_submit_id: str) -> tuple[dict[
     return sanitize_obj_for_receipt(doc), None
 
 
-def _parse_astra_events(events_text: str) -> dict[str, Any]:
+def _parse_codex_events(events_text: str) -> dict[str, Any]:
     thread_id = None
     turn_completed = False
     turn_failed = False
@@ -1659,9 +1659,9 @@ def run_deep_review(
             "review_json_path": str(out_json),
             "review": review_doc,
         }
-    elif reviewer == "astra":
-        launcher = launcher_override or DEFAULT_ASTRA_LAUNCHER
-        final_md = review_dir / "astra_final.md"
+    elif reviewer == "codex":
+        launcher = launcher_override or DEFAULT_CODEX_LAUNCHER
+        final_md = review_dir / "codex_final.md"
         task_path = review_dir / "review_brief.md"
         cmd = (
             [*worker_cmd_override, str(review_dir), str(out_json)]
@@ -1705,10 +1705,10 @@ def run_deep_review(
                 stdout, stderr = proc.communicate()
                 rc = None
         elapsed = round(time.monotonic() - t0, 2)
-        _atomic_write_text(review_dir / "astra_events.jsonl", stdout or "")
+        _atomic_write_text(review_dir / "codex_events.jsonl", stdout or "")
         if stderr:
-            _atomic_write_text(review_dir / "astra_codex.log", stderr)
-        ev_info = _parse_astra_events(stdout or "")
+            _atomic_write_text(review_dir / "codex_worker.log", stderr)
+        ev_info = _parse_codex_events(stdout or "")
         review_doc, review_err = validate_deep_review_doc(out_json, submit_id)
         ok = (
             not timed_out
@@ -1729,20 +1729,20 @@ def run_deep_review(
         if review_err:
             failure_reasons.append(review_err)
         meta = {
-            "reviewer": "astra",
+            "reviewer": "codex",
             "ok": ok,
             "timed_out": timed_out,
             "rc": rc,
             "elapsed_s": elapsed,
             "session_id": ev_info["thread_id"],
-            "models": ["gpt-6.2-astra"],
+            "models": ["cross-family-reviewer"],
             "usage": ev_info["usage"],
             "failure_reasons": failure_reasons,
             "review_json_path": str(out_json),
             "review": review_doc,
         }
     else:
-        raise ValueError(f"Unsupported reviewer: {reviewer!r} (choose 'deepseek', 'kimi', or 'astra')")
+        raise ValueError(f"Unsupported reviewer: {reviewer!r} (choose 'deepseek', 'kimi', or 'codex')")
 
     if meta["review"] is not None:
         # Copy validated deep_review.json up to out_dir and update RETURN_AUDIT_REPORT.md
@@ -1906,7 +1906,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--output", type=Path, default=None, help="Optional immutable JSON receipt path.")
     ap.add_argument(
         "--deep-review",
-        choices=["none", "deepseek", "kimi", "astra"],
+        choices=["none", "deepseek", "kimi", "codex"],
         default="none",
         help="Optional Stage-2 semantic autopsy & targeted data-spec worker (default: none = 0-token Stage 1 only).",
     )

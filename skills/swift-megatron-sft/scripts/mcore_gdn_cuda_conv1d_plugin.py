@@ -1,4 +1,4 @@
-"""Minimal external plugin for ms-swift / mcore-bridge Qwen3.5/3.8 training.
+"""Minimal external plugin for ms-swift / mcore-bridge Qwen3 / GatedDeltaNet training.
 
 Switches mcore_bridge GatedDeltaNet `causal_conv1d` backend from default 'triton'
 to 'cuda' (Tri Dao's preinstalled causal_conv1d kernel), eliminating FLA #758

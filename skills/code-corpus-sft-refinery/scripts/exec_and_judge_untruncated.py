@@ -167,7 +167,7 @@ def main() -> int:
     parser.add_argument("--judge-workers", type=int, default=32)
     parser.add_argument("--calibrate-cross-family", type=int, default=0, help="Sample N passed cases for cross-family calibration (max_tokens=8192)")
     parser.add_argument("--cal-base-url", default=os.environ.get("CAL_BASE_URL") or os.environ.get("LLM_BASE_URL") or "http://127.0.0.1:8000/v1")
-    parser.add_argument("--cal-model", default=os.environ.get("CAL_MODEL") or os.environ.get("RSI_DEEPSEEK_MODEL") or "deepseek-v4.1-flash-1017")
+    parser.add_argument("--cal-model", default=os.environ.get("CAL_MODEL") or os.environ.get("RSI_JUDGE_MODEL") or "cross-family-judge")
     parser.add_argument("--cal-env", type=Path, default=None)
     parser.add_argument("--cal-key-var", default="LLM_API_KEY")
     args = parser.parse_args()

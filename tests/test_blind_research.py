@@ -16,8 +16,8 @@ def test_parse_researcher_spec():
     s1 = parse_researcher_spec("agy:pro", 1)
     assert (s1.name, s1.cli, s1.model) == ("researcher-1", "agy", "pro")
 
-    s2 = parse_researcher_spec("astra=codex:gpt-6", 2)
-    assert (s2.name, s2.cli, s2.model) == ("astra", "codex", "gpt-6")
+    s2 = parse_researcher_spec("reviewer_b=codex:gpt-5", 2)
+    assert (s2.name, s2.cli, s2.model) == ("reviewer_b", "codex", "gpt-5")
 
     s3 = parse_researcher_spec("claude", 3)
     assert (s3.name, s3.cli, s3.model) == ("researcher-3", "claude", "")

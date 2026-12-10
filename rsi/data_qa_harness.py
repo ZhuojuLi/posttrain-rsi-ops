@@ -57,12 +57,12 @@ DEFAULT_KIMI_LAUNCHER = Path(
 PROVIDER_DEFAULTS: dict[str, dict[str, Any]] = {
     "deepseek": {
         "launcher": DEFAULT_DEEPSEEK_LAUNCHER,
-        "model": os.environ.get("DATA_QA_DEEPSEEK_MODEL", "deepseek-v4.1-flash-1017"),
+        "model": os.environ.get("DATA_QA_DEEPSEEK_MODEL", "deepseek-r1"),
         "model_prefix": "deepseek",
     },
     "kimi": {
         "launcher": DEFAULT_KIMI_LAUNCHER,
-        "model": os.environ.get("DATA_QA_KIMI_MODEL", "kimi-k3.1-pro"),
+        "model": os.environ.get("DATA_QA_KIMI_MODEL", "kimi-k2.5"),
         "model_prefix": "kimi",
     },
 }
@@ -211,7 +211,7 @@ def build_slice_brief(
 ## 3. 评审标准与红线（目标 2–4 轮内极速交付）
 - **五维评分（0–5 分）**：`completion`（完成度/闭环/无半路截断）、`reasoning`（思考-行动一致/无思考外泄/无空思考刷量）、`protocol`（掩码与格式契约）、`purity`（分域纯度/无凭据与隐私路径/无有害安全样本）、`rsi_value`（RSI 增量价值与配比建议）。
 - **反幻觉红线**：所有计数与占比必须直接来自上方统计或实际执行的 `data_qa_tools.py` 输出，严禁编造；看到 `[explicit_preview_truncation: ...]` 不得误判为原样本截断。
-- **已核验的非缺陷口径（禁止误报）**：Qwen3.8 多模态在 `ms-swift 4.5.2/4.6.1` 中，文本工具返回走 `role="user"` 内嵌 `<tool_response>`、图像工具返回走 `role="tool"` `<image>`，完全合法无训推偏移；若由外部 `source_index` 分片，不要把缺顶层 `channel` 单独判成分片 P0。
+- **已核验的非缺陷口径（禁止误报）**：Qwen3 多模态在 `ms-swift 4.5.2/4.6.1` 中，文本工具返回走 `role="user"` 内嵌 `<tool_response>`、图像工具返回走 `role="tool"` `<image>`，完全合法无训推偏移；若由外部 `source_index` 分片，不要把缺顶层 `channel` 单独判成分片 P0。
 - **安全红线**：严禁在 JSON 中回显任何疑似密钥/Token 原文。
 
 ## 4. 立即写入 `{slice_dir / 'slice_report.json'}`（严格合法 JSON，精炼高密度）
@@ -1224,7 +1224,7 @@ rep = {
 }
 (s_dir / "slice_report.json").write_text(json.dumps(rep), encoding="utf-8")
 (s_dir / "SLICE_QA.md").write_text("# Mock Slice QA\\n\\nAll checked and verified cleanly.\\n", encoding="utf-8")
-print(json.dumps({"is_error": False, "session_id": f"sess-{s_id}", "num_turns": 2, "modelUsage": {"kimi-k3.1-pro": {"inputTokens": 100, "outputTokens": 50, "cacheReadInputTokens": 80}}}))
+print(json.dumps({"is_error": False, "session_id": f"sess-{s_id}", "num_turns": 2, "modelUsage": {"kimi-k2.5": {"inputTokens": 100, "outputTokens": 50, "cacheReadInputTokens": 80}}}))
 """,
             encoding="utf-8",
         )

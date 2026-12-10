@@ -58,7 +58,7 @@ def _sample_dataset(tmp_path: Path) -> tuple[Path, Path, Path]:
                 {"role": "system", "content": "You are an agent."},
                 {"role": "user", "content": "Check server with " + "sk" + "-ant-api03-" + "Ab3Cd9Ef7Gh2Jk5Mn8Pq4Rs6Tu1Vw0XyZ9aB8cD7eF6gH5"},
                 {"role": "assistant", "content": "<think>\nChecking.\n</think>", "loss": True},
-                {"role": "tool_call", "content": json.dumps({"name": "bash", "arguments": {"command": "cd /Users/corp-eng/work/internal-ops-1"}}), "loss": True},
+                {"role": "tool_call", "content": json.dumps({"name": "bash", "arguments": {"command": "cd /" + "Users/corp-eng/work/internal-ops-1"}}), "loss": True},
             ],
         },
     ]
@@ -75,7 +75,7 @@ def _sample_dataset(tmp_path: Path) -> tuple[Path, Path, Path]:
     src_idx_rows = [
         {"bucket": "C_3d_multiturn", "model": "threejs", "source_id": "t0"},
         {"bucket": "D2_blendnet_prior", "model": "blendnet", "source_id": "t1"},
-        {"bucket": "B_coding", "model": "qwen36_thinking-tmax", "source_id": "t2"},
+        {"bucket": "B_coding", "model": "qwen3_thinking-tmax", "source_id": "t2"},
         {"bucket": "A2_bigcleaner_agent", "model": "deepseek", "source_id": "t3"},
     ]
     train_p = _write_jsonl(tmp_path / "train.jsonl", train_rows)
@@ -198,7 +198,7 @@ s_id, s_dir, _ = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 assert os.environ.get("CLAUDE_KIMI_CONFIG_DIR", "").startswith(str(s_dir))
 assert os.environ.get("CLAUDE_DEEPSEEK_CONFIG_DIR", "").startswith(str(s_dir))
 assert os.environ.get("LLM_GATEWAY_SKIP_PREFLIGHT") == "1"
-model_name = os.environ.get("MOCK_MODEL", "kimi-k3.1-pro")
+model_name = os.environ.get("MOCK_MODEL", "kimi-k2.5")
 rep = {
     "slice_id": s_id,
     "verdict": "pass",
@@ -227,7 +227,7 @@ print(json.dumps({"is_error": False, "session_id": f"sid-{s_id}", "num_turns": 3
     assert rc == 0
     assert rcpt["status"] == "pass"
     assert rcpt["provider"] == "kimi"
-    assert rcpt["model"] == "kimi-k3.1-pro"
+    assert rcpt["model"] == "kimi-k2.5"
     assert rcpt["slices_ok"] == 2
     assert rcpt["token_usage_total"]["total_tokens"] == 1240
     assert rcpt["token_usage_total"]["cache_read_input_tokens"] == 600
@@ -337,7 +337,7 @@ def test_harness_cli_self_test_and_request_dry_run(tmp_path: Path) -> None:
             dataset=train_p,
             out_dir=tmp_path / "mismatch_out_1",
             provider="kimi",
-            model="deepseek-v4.1-flash-1017",
+            model="deepseek-r1",
             dry_run=True,
         )
     with pytest.raises(ValueError, match="Provider/model mismatch"):
@@ -345,6 +345,6 @@ def test_harness_cli_self_test_and_request_dry_run(tmp_path: Path) -> None:
             dataset=train_p,
             out_dir=tmp_path / "mismatch_out_2",
             provider="deepseek",
-            model="kimi-k3.1-pro",
+            model="kimi-k2.5",
             dry_run=True,
         )

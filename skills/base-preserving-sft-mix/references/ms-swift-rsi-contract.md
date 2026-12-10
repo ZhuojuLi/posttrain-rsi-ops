@@ -27,7 +27,7 @@
 ```
 
 - **模型解耦与互斥硬规矩**：
-  - 新产出的 RSI 轨迹优先使用**顶层 `tools`（JSON 字符串或列表）+ 干净 `system` + `role="tool_call"` + `role="tool_response"`（与 `"tool"` 等价）**，由 `agent_template`（Qwen3.8 为 `qwen3_5`）自动拼装，换底座模型时数据零改动；
+  - 新产出的 RSI 轨迹优先使用**顶层 `tools`（JSON 字符串或列表）+ 干净 `system` + `role="tool_call"` + `role="tool_response"`（与 `"tool"` 等价）**，由 `agent_template`（Qwen3 为 `qwen3_5`）自动拼装，换底座模型时数据零改动；
   - 若导入历史数据集（已在 `messages[0]["content"]` 里烘死了 `# Tools\n...<tools>`），**严禁同时提供顶层 `tools`**（否则 `Qwen3_5AgentTemplate._format_tools` 会重复拼接两遍工具声明）。
 - **多模态硬规矩**：`messages` 中 `<image>` 出现次数必须**严格等于** `len(images)`，且每条路径必须为全节点可读的共享盘绝对路径、真实存在且非空；`tool_response` 中原生支持携带 `<image>`。
 - **实时分域监控（`--enable_channel_loss true`）**：源码 `swift/megatron/trainers/trainer.py:53-105` 确认 `ms-swift 4.5.2` `MegatronTrainer` 在 `packing=True` 下原生支持按 `"channel"` 字段逐 token 聚合 `loss_<channel>` 并在 DP/CP 间 `all_reduce`。RSI 训练集与验证集**强制每行带 `"channel"`**，开训即带 `--enable_channel_loss true`，训练期实时监控各域学习与过拟合趋势。
@@ -45,12 +45,12 @@
 
 | 配置项 | 实际生效行为（已核 `ms-swift 4.5.2` 源码） | RSI 规范要求 |
 |---|---|---|
-| `disable_ignore_empty_think=False`（默认） | 在 `qwen3_8` 等混合思考模板下，`template_args.py::_set_loss_scale()` 自动将 `loss_scale="default"` 改为 `default+ignore_empty_think`，屏蔽开头 `<think>\s*</think>\s*` 与 `</think>\s*` 的梯度（置 `-100`），保留后续工具/正文梯度 | **强制保持 `False`**（严禁覆写 `True`） |
+| `disable_ignore_empty_think=False`（默认） | 在 `qwen3_thinking` 等混合思考模板下，`template_args.py::_set_loss_scale()` 自动将 `loss_scale="default"` 改为 `default+ignore_empty_think`，屏蔽开头 `<think>\s*</think>\s*` 与 `</think>\s*` 的梯度（置 `-100`），保留后续工具/正文梯度 | **强制保持 `False`**（严禁覆写 `True`） |
 | 消息级 `"loss": true / false` | 仅对 `role ∈ {"assistant", "tool_call"}` 生效；优先级高于基础策略（`default/last_round/all`），但 **`+ignore_empty_think` 依然生效** | **RSI 标准控制方式**：历史上下文标 `loss: false`，活跃轮次标 `loss: true` |
 | 消息级 `"loss_scale": float` | 优先级**高于** `+ignore_empty_think` 等规则；须配 `--is_binary_loss_scale false` 才保留非 0/1 权重（否则 `true` 会把所有正权重压成 `1.0`） | 常规 SFT 不使用浮点 `loss_scale`；保持 `is_binary_loss_scale=true` |
 | **连续并行 `tool_call` 的 `loss`** | `base.py::_preprocess_tool_call()` 合并连续 `tool_call` 为单条 `assistant`，**只保留第一条 `tool_call` 的 `loss`/`loss_scale`** | 同轮 `assistant` 思考段与紧随其后的全部并行 `tool_call` **必须保持完全一致的 `loss` 布尔值** |
 | **连续 `assistant` 消息** | `base.py:1310-1320` 将相邻 `assistant` 合并为列表片段并分别保留各自 `loss` | 合法但高风险：严禁出现「前段 `<think>\n\n</think>` + 后段未包裹思考文本」的思考外泄形态 |
-| **`chat_template_kwargs`** | `qwen3_8` 训练期也会读取 `reasoning_effort` 与 `enable_thinking`（缺省为 `xhigh`） | **禁止全量硬塞 `{"reasoning_effort": "medium"}`**，默认不写或仅按显式实验分档写入，确保对齐线上默认 `xhigh` 口径 |
+| **`chat_template_kwargs`** | `qwen3_thinking` 训练期也会读取 `reasoning_effort` 与 `enable_thinking`（缺省为 `xhigh`） | **禁止全量硬塞 `{"reasoning_effort": "medium"}`**，默认不写或仅按显式实验分档写入，确保对齐线上默认 `xhigh` 口径 |
 
 ---
 

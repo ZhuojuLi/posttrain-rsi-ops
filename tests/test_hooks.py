@@ -27,7 +27,7 @@ def test_agy_pre_tool_use_blocks_4x_custom_agents():
 def test_agy_pre_tool_use_routes_lightweight_builtin_to_flash():
     r = agy.handle_pre_tool_use(
         {
-            "modelName": "gemini-4-hydrogen-tiered-high",
+            "modelName": "gemini-2.5-pro",
             "toolCall": {
                 "name": "invoke_subagent",
                 "args": {"TypeName": "research", "Role": "Codebase Scout", "Prompt": "Find line ranges"},
@@ -41,7 +41,7 @@ def test_agy_pre_tool_use_routes_lightweight_builtin_to_flash():
     # High-stakes role stays on inherit
     r2 = agy.handle_pre_tool_use(
         {
-            "modelName": "gemini-4-hydrogen-tiered-high",
+            "modelName": "gemini-2.5-pro",
             "toolCall": {
                 "name": "invoke_subagent",
                 "args": {"TypeName": "self", "Role": "Core Algorithm Architect", "Prompt": "Design solver"},

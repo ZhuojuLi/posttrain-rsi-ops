@@ -503,7 +503,7 @@ def _load_rsi_rounds(
                 )
             )
 
-            # Shared pre-training dual-gate triple-binding verifier (manifest <-> leak <-> audit, Astra P0-1)
+            # Shared pre-training dual-gate triple-binding verifier (manifest <-> leak <-> audit, SecurityAudit P0-1)
             gate = verify_training_dual_gates(dman, leak, audit_raw)
             bind_errs = list(gate["binding_errors"])
             lstatus = gate["leak_display_status"]
@@ -593,7 +593,7 @@ def _load_rsi_rounds(
                 "judge": judge,
                 "findings": findings,
                 "disputed_count": int((attr or {}).get("disputed_count", 0)),
-                # Fail-closed (Astra P0-5): never allow data_gen unless attribution_summary exists and clears it
+                # Fail-closed (SecurityAudit P0-5): never allow data_gen unless attribution_summary exists and clears it
                 "blocks_data_gen": bool(
                     attr is None
                     or attr.get("blocks_data_gen", True)
@@ -657,13 +657,13 @@ def project_public_snapshot(priv: dict[str, Any]) -> dict[str, Any]:
     pub_runs: list[dict[str, Any]] = []
     run_target_to_pub_alias: dict[str, str] = {}
     for idx, r in enumerate(priv["training"]["runs"]):
-        # Always generate safe run alias locally (closes free-text public_alias channel - Astra P0-1)
+        # Always generate safe run alias locally (closes free-text public_alias channel - SecurityAudit P0-1)
         alias = f"run-{idx+1:02d}"
         for raw_k in (r.get("run_id"), r.get("display_name"), r.get("public_alias")):
             if raw_k:
                 run_target_to_pub_alias[str(raw_k)] = alias
 
-        # Strict allowlist by key + value type + enum (Astra P0-2)
+        # Strict allowlist by key + value type + enum (SecurityAudit P0-2)
         safe_args: dict[str, Any] = {}
         for k, v in (r.get("effective_args") or {}).items():
             if k not in PUBLIC_ALLOWED_ARG_KEYS:
@@ -707,7 +707,7 @@ def project_public_snapshot(priv: dict[str, Any]) -> dict[str, Any]:
             }
             for a in (r.get("alerts") or [])
         ]
-        # Finite-enum evidence keys ONLY (closes free-text evidence key channel - Astra P0-1)
+        # Finite-enum evidence keys ONLY (closes free-text evidence key channel - SecurityAudit P0-1)
         safe_ev = {
             str(k): (v if v in ("pass", "fail", "missing") else "missing")
             for k, v in (r.get("evidence") or {}).items()
@@ -1118,7 +1118,7 @@ def _build_boards_locked(cfg: dict[str, Any]) -> dict[str, Any]:
             "status_zh": "等待人工确认",
         })
 
-    # Pre-build workspace & alias check BEFORE touching D/board/public (Astra P0-2 fail-closed order)
+    # Pre-build workspace & alias check BEFORE touching D/board/public (SecurityAudit P0-2 fail-closed order)
     pre_comp = validate_all(cfg, require_public_files=False)
     if pre_comp["status"] == "fail":
         failed_pre = [c["name"] + ":" + c["detail"] for c in pre_comp["checks"] if c["status"] == "fail"]
@@ -1182,7 +1182,7 @@ def _build_boards_locked(cfg: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"ABORTED PUBLIC PUBLISH: public size budget exceeded ({pub_json_bytes + pub_html_bytes}B)")
 
     # Commit private board, then commit public board with full rollback protection so ANY post-build
-    # validation failure or second-file write error preserves exact prior public bytes (Astra P1-6)!
+    # validation failure or second-file write error preserves exact prior public bytes (SecurityAudit P1-6)!
     atomic_write_text(
         priv_root / "data" / "snapshot.json",
         json.dumps(priv_snapshot, ensure_ascii=False, indent=2) + "\n",

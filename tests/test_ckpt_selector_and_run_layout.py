@@ -47,8 +47,8 @@ def test_init_train_run_self_test_and_cli(tmp_path: Path) -> None:
         }
     }
     out = itr.init_train_run(
-        run_id="20261204-qwen38-sft-r2",
-        title="Qwen3.8-27B Standard Run",
+        run_id="20261204-qwen3-sft-r2",
+        title="Qwen3-27B Standard Run",
         base_model="/opt/models/base-27b",
         nodes=["gpu-node-01", "gpu-node-02"],
         gpu_count=16,

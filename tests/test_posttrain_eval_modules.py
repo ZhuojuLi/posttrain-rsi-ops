@@ -172,7 +172,7 @@ def test_eval_compare_dual_baseline_flip_judge_and_guardrails(tmp_path: Path) ->
                 "visual_b_zh": "ok" if b_nb else "blank",
                 "reason_zh": "non-blank beats blank",
             },
-            {"response_model": "kimi-k3.1-pro", "usage": {"prompt_tokens": 150, "cached_tokens": 80, "image_tokens": 100, "completion_tokens": 50, "total_tokens": 200}},
+            {"response_model": "kimi-k2.5", "usage": {"prompt_tokens": 150, "cached_tokens": 80, "image_tokens": 100, "completion_tokens": 50, "total_tokens": 200}},
             None,
         )
 
@@ -193,7 +193,7 @@ def test_eval_compare_dual_baseline_flip_judge_and_guardrails(tmp_path: Path) ->
     assert rcpt["overall_verdict"] == "promote_ready"
     assert rcpt["vs_base_verdict"] == "pass"
     assert rcpt["vs_champion_verdict"] == "pass"
-    assert rcpt["judge_model"] == "kimi-k3.1-pro"
+    assert rcpt["judge_model"] == "kimi-k2.5"
     assert (out_dir / "COMPARISON.md").is_file()
     assert (out_dir / "paired_metrics.json").is_file()
     assert (out_dir / "showcase" / "index.html").is_file()
@@ -210,7 +210,7 @@ def test_eval_compare_dual_baseline_flip_judge_and_guardrails(tmp_path: Path) ->
             candidate_arm="cand",
             out_dir=tmp_path / "cmp_bad_pool",
             provider="kimi",
-            model="deepseek-v4.1-flash-1017",
+            model="deepseek-r1",
             judge_fn_override=fake_judge,
         )
 

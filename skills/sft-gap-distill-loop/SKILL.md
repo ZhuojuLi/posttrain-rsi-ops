@@ -49,7 +49,7 @@ python3 scripts/gap_loop_cli.py split \
 - **硬门控**：自动按学科/任务族分层切分，硬断言零 ID 交集，输出 `split_manifest.json`，并对 `local_holdout_25/` 递归执行 **`chmod a-w`** 物理锁死。此后严禁将 `local_holdout_25/` 暴露给任何错例分析或造数 Prompt。
 
 ### Stage 2｜Drive-75% 双模型摸底（官方解码口径核对 + 预算熔断 + 断点续跑）
-- **前置硬检查**：开跑前**必须先读目标学生模型本地目录的 `generation_config.json` + `README.md`（Best Practices / Sampling / Output Length）+ `chat_template.jinja`**，严格按官方推荐采样参数（如 `Qwen3.8-Flash-Next` Thinking Mode：`temperature=1.0, top_p=0.95, top_k=20, max_tokens=81920`）跑主基线，严禁凭惯例硬编码 `temp=0.6 / 16K-32K` 制造假性截断！
+- **前置硬检查**：开跑前**必须先读目标学生模型本地目录的 `generation_config.json` + `README.md`（Best Practices / Sampling / Output Length）+ `chat_template.jinja`**，严格按官方推荐采样参数（如 `student-thinking-model` Thinking Mode：`temperature=1.0, top_p=0.95, top_k=20, max_tokens=81920`）跑主基线，严禁凭惯例硬编码 `temp=0.6 / 16K-32K` 制造假性截断！
 ```bash
 # Student 与 Teacher 在同一批 dev_drive_75 切片上跑（短答强制挂跨家族中立裁判）
 python3 scripts/gap_loop_cli.py probe \

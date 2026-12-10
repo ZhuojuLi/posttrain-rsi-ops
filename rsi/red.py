@@ -974,7 +974,7 @@ def _call_deepseek_json(
     """Call judge endpoint and capture response usage BEFORE parsing JSON payload.
 
     Returns (parsed_dict_or_None, meta, error_str_or_None) so failed JSON/schema parses
-    still preserve exact per-attempt token usage (Astra §3).
+    still preserve exact per-attempt token usage (SecurityAudit §3).
     """
     payload = {
         "model": model,
@@ -1422,7 +1422,7 @@ def run_deepseek_inspection(
     if dispute_votes not in (1, 3):
         raise ValueError(f"dispute_votes must be 1 or 3, got {dispute_votes!r}")
 
-    # Enforce canonical root, symlink ban, and committed-round protection BEFORE any preflight or API call (Astra P0-3)
+    # Enforce canonical root, symlink ban, and committed-round protection BEFORE any preflight or API call (SecurityAudit P0-3)
     canonical_round_dir = _validate_round_dir_target(
         out_dir,
         allow_inspection_subdir=True,
@@ -1477,16 +1477,16 @@ def run_deepseek_inspection(
             os.environ.get("LLM_API_KEY")
             or (key_path.read_text(encoding="utf-8").strip() if key_path.is_file() else "")
         ) if not skip_preflight else "mock"
-        model = model_override or os.environ.get("RSI_JUDGE_MODEL", "deepseek-v4.1-flash-1017")
+        model = model_override or os.environ.get("RSI_JUDGE_MODEL", "cross-family-judge")
     elif skip_preflight and env_file is None:
         base_url = "http://mock.invalid/v1"
         api_key = "mock"
-        model = model_override or "deepseek-v4.1-flash-1017"
+        model = model_override or "cross-family-judge"
     else:
         file_env = _load_env_file_secret_safe(env_file) if (env_file is not None and env_file.is_file()) else {}
         env = {**file_env, **os.environ}
         base_url = env.get("RSI_JUDGE_BASE_URL") or env.get("LLM_BASE_URL") or "http://127.0.0.1:8000/v1"
-        model = model_override or env.get("RSI_JUDGE_MODEL") or "deepseek-v4.1-flash-1017"
+        model = model_override or env.get("RSI_JUDGE_MODEL") or "cross-family-judge"
         api_key = env.get("RSI_JUDGE_API_KEY") or env.get("LLM_API_KEY") or env.get("OPENAI_API_KEY") or ""
         if not api_key:
             raise RuntimeError(f"API key (RSI_JUDGE_API_KEY / LLM_API_KEY / OPENAI_API_KEY) missing in env or {env_file}")
@@ -1873,7 +1873,7 @@ def run_deepseek_inspection(
     base_wins = sum(1 for x in valid_items if x["winner"] == "base")
     ties = sum(1 for x in valid_items if x["winner"] == "tie")
 
-    # Cluster ONLY confirmed (non-disputed) real candidate weaknesses (Astra §3)
+    # Cluster ONLY confirmed (non-disputed) real candidate weaknesses (SecurityAudit §3)
     clusters: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for x in valid_items:
         if (
@@ -2094,7 +2094,7 @@ def main() -> int:
     p_ins = sub.add_parser("inspect", help="Run DeepSeek blind pairwise audit (text/tool + 3D PNG) and emit clean report.")
     p_ins.add_argument("--env-file", type=Path, default=Path(os.environ.get("RSI_JUDGE_ENV_FILE", ".env")))
     p_ins.add_argument("--local-adapter", action="store_true", help="Use local OpenAI-compatible adapter endpoint ($RSI_LOCAL_ADAPTER_URL).")
-    p_ins.add_argument("--model", default="", help="Optional model ID override (default deepseek-v4.1-flash-1017).")
+    p_ins.add_argument("--model", default="", help="Optional model ID override (default cross-family-judge).")
     p_ins.add_argument("--cases-jsonl", type=Path, default=None)
     p_ins.add_argument("--base", type=Path, default=None)
     p_ins.add_argument("--candidate", type=Path, default=None)

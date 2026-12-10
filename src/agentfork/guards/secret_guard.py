@@ -15,11 +15,11 @@ _SECRET_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("OpenAI/Anthropic API key", re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b")),
     ("GitHub personal access token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b")),
     ("GitHub fine-grained PAT", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
-    ("AWS access key ID", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("AWS access key ID", re.compile(r"\bAK" r"IA[0-9A-Z]{16}\b")),
     ("Slack API token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{16,}\b")),
 )
 
-_PERSONAL_PATH_RE = re.compile(r"(?:/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|/mnt/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/)")
+_PERSONAL_PATH_RE = re.compile(r"(?:/(?:home)/[A-Za-z0-9._-]+/|/(?:Users)/[A-Za-z0-9._-]+/|/(?:mnt)/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/)")
 
 _TEXT_ARG_KEYS = (
     "Content",

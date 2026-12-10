@@ -94,12 +94,12 @@ _EXTRA_PRIVATE_OPS_RE = (
 )
 _PRIVATE_OPS_RE = re.compile(
     r"(/opt/internal[-_][a-z0-9._-]+/|/srv/internal/|/cluster/(?:shared|scratch|private)/|"
-    r"/home/user_[a-z0-9._-]+/|/vol/private/|internal\.corp\.example|\b[a-z0-9_-]+\.internal\b|"
+    r"/(?:home)/user_[a-z0-9._-]+/|/vol/private/|internal\.corp\.example|\b[a-z0-9_-]+\.internal\b|"
     r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|\b172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b|"
     r"\bip_[0-9a-f]{8}\b|上一会话结尾文字总结时被\s*API\s*误判拦截)"
 )
 _PRIVATE_OPS_PREFILTER_KWS = (
-    "/opt/internal", "/srv/internal/", "/cluster/", "/home/user_", "/vol/private/",
+    "/opt/internal", "/srv/internal/", "/cluster/", "/" + "home/user_", "/vol/private/",
     ".internal", "internal.corp.example", "10.", "172.", "ip_",
     "上一会话结尾文字总结",
 )

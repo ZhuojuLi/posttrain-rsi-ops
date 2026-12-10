@@ -221,7 +221,7 @@ def main() -> int:
     parser.add_argument("--input-jsonl", type=Path, required=True)
     parser.add_argument("--out-jsonl", type=Path, required=True)
     parser.add_argument("--base-url", default=os.environ.get("TEACHER_BASE_URL") or os.environ.get("LLM_BASE_URL") or DEFAULT_API_BASE)
-    parser.add_argument("--model", default=os.environ.get("TEACHER_MODEL") or os.environ.get("LLM_MODEL") or "deepseek-v4.1-flash-1017")
+    parser.add_argument("--model", default=os.environ.get("TEACHER_MODEL") or os.environ.get("LLM_MODEL") or "strong-teacher-model")
     parser.add_argument("--env-file", type=Path, default=None)
     parser.add_argument("--key-var", default="LLM_API_KEY")
     parser.add_argument("--reasoning-effort", default="high")

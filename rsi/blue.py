@@ -642,7 +642,7 @@ def extract_candidate_observed_findings(
                 }
             )
 
-        # 1b. Zero-token reliability diagnostics (Nex-N2.6 + 801-30B §3.2 & §8.1.2, Astra Adopt-A)
+        # 1b. Zero-token reliability diagnostics (Nex-N2.6 + 801-30B §3.2 & §8.1.2, SecurityAudit Adopt-A)
         # Strict per-rule distinct observable denominators; NEVER double-count length_and_empty_content;
         # NEVER blame ok=false transport failures; NEVER auto-mapped to `collect`.
         len_empty_set = set(len_empty)
@@ -876,7 +876,7 @@ def replay_round(
     if w_errs:
         raise ValueError(f"Invalid merged weakness_report.json: {w_errs}")
 
-    # Refuse mutating replay inside an already-committed round (Astra P0-3)
+    # Refuse mutating replay inside an already-committed round (SecurityAudit P0-3)
     is_committed = (resolved_round / "next_round_proposal.json").is_file()
     if is_committed:
         if not d_path.exists():
@@ -1252,7 +1252,7 @@ def propose_next_round(
     suite = str(delta["suite"])
     candidate = str(delta["candidate"])
 
-    # Enforce fresh, bound attribution reconciliation fail-closed BEFORE permitting any `collect` action (Astra P0-4 & P0-5)
+    # Enforce fresh, bound attribution reconciliation fail-closed BEFORE permitting any `collect` action (SecurityAudit P0-4 & P0-5)
     attr_path = resolved_round / "attribution_summary.json"
     prop_path = resolved_round / "next_round_proposal.json"
     attr_doc: dict[str, Any] | None = None
@@ -1457,7 +1457,7 @@ def _compute_attribution_doc(
 
     candidate_arm = delta.get("candidate") or (inspection or {}).get("candidate_arm") or ""
 
-    # Collect disputed-vote / attribution-disputed items BEFORE filtering `ok=True` (Astra P0-4)!
+    # Collect disputed-vote / attribution-disputed items BEFORE filtering `ok=True` (SecurityAudit P0-4)!
     all_judge_by_case: dict[str, dict[str, Any]] = {}
     judge_by_case: dict[str, dict[str, Any]] = {}
     disputed_vote_items: list[dict[str, Any]] = []
@@ -1492,7 +1492,7 @@ def _compute_attribution_doc(
         for j in matched_judge:
             if j.get("reason_zh"):
                 judge_reasons.append(str(j["reason_zh"]))
-            # Disputed-vote judge items must NOT fabricate deterministic-vs-judge owner conflicts (Astra P0-4)
+            # Disputed-vote judge items must NOT fabricate deterministic-vs-judge owner conflicts (SecurityAudit P0-4)
             if j.get("disputed_vote") or j.get("attribution_disputed"):
                 continue
             j_owner = str(j.get("repair_owner", "none"))
@@ -1655,7 +1655,7 @@ def reconcile_attribution(
     _check_no_symlink_chain(out_path)
     out_doc = _compute_attribution_doc(resolved_round)
 
-    # Committed-round protection (Astra P0-3): refuse mutating or creating attribution_summary.json once sealed!
+    # Committed-round protection (SecurityAudit P0-3): refuse mutating or creating attribution_summary.json once sealed!
     if (resolved_round / "next_round_proposal.json").is_file():
         if not out_path.is_file():
             raise RuntimeError(

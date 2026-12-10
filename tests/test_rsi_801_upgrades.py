@@ -1,6 +1,6 @@
 """Offline regression suite for 801-30B / Nex-N2.6 / DataOrchestra RSI upgrades.
 
-Covers all 5 Astra acceptance groups without network, GPU, or touching live runtime roots.
+Covers all 5 SecurityAudit acceptance groups without network, GPU, or touching live runtime roots.
 """
 from __future__ import annotations
 
@@ -404,7 +404,7 @@ def test_replay_adopt_a_denominators_and_committed_round_protection(tmp_path: Pa
     assert by_cause["reasoning_only_zero_credit"]["n"] == 1
     assert by_cause["reasoning_only_zero_credit"]["eligible"] == 3  # ok=True cases: c1, c2, c3
 
-    # Committed-round protection (Astra P0-3): refuse mutating replay once next_round_proposal.json exists
+    # Committed-round protection (SecurityAudit P0-3): refuse mutating replay once next_round_proposal.json exists
     (rdir / "next_round_proposal.json").write_text("{}", encoding="utf-8")
     cand_items[0]["content"] = "abc"
     cand_mut = tmp_path / "cand_mut.json"
@@ -1071,7 +1071,7 @@ console.log("EMA_JS_OK");
 
 
 # ---------------------------------------------------------------------------
-# Astra Final-Audit Remediation Regressions (4 P0 + 6 P1 Exact Repros)
+# SecurityAudit Final-Audit Remediation Regressions (4 P0 + 6 P1 Exact Repros)
 # ---------------------------------------------------------------------------
 
 

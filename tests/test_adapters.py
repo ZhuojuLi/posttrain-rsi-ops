@@ -8,7 +8,7 @@ def test_agy_parse_transcript_separates_data_and_code_reads(tmp_path):
         {
             "type": "PLANNER_RESPONSE",
             "created_at": "2026-11-30T03:00:00Z",
-            "model": "gemini-4-hydrogen-tiered-high",
+            "model": "gemini-2.5-pro",
             "input_tokens": 20_000,
             "cache_read_tokens": 210_000,
             "output_tokens": 500,
@@ -122,7 +122,7 @@ def test_pi_parse_transcript(tmp_path):
         "type": "message",
         "timestamp": "2026-11-30T03:05:00Z",
         "message": {
-            "model": "codex-gpt-6.2-sol",
+            "model": "codex-gpt-5-mini",
             "usage": {"input": 10_000, "cacheRead": 50_000, "cacheWrite": 0, "output": 300},
         },
     }

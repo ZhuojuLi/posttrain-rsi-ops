@@ -198,7 +198,7 @@ def test_stage1_audit_and_red_ingest_integration(tmp_path: Path):
                 finish_reason="tool_calls",
             ),
             "sota_resp": json.dumps(_make_oai_sse(
-                model="kimi-k3",
+                model="cross-family-judge",
                 reasoning="Batch patch all 3 slides",
                 content="Patching 3 slides in parallel.",
                 tool_calls=[
@@ -266,7 +266,7 @@ def test_stage1_audit_and_red_ingest_integration(tmp_path: Path):
     assert fake_secret not in receipt_path.read_text(encoding="utf-8")
 
     audit_doc = json.loads((out_dir / "return_audit.json").read_text(encoding="utf-8"))
-    assert audit_doc["summary"]["sota_models"] == {"claude-sonnet-4-6": 1, "kimi-k3": 1}
+    assert audit_doc["summary"]["sota_models"] == {"claude-sonnet-4-6": 1, "cross-family-judge": 1}
     assert audit_doc["summary"]["arm_macro"]["submit_top"]["no_content_leaks"] == 1
     assert audit_doc["summary"]["arm_macro"]["ours"]["no_content_leaks"] == 0
     assert "lower_tool_parallelism_vs_sota" in audit_doc["cases"][0]["diagnostic_tags"]
@@ -363,7 +363,7 @@ doc = {
   }]
 }
 out_json.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
-print(json.dumps({"is_error": False, "session_id": "sess-mock-1", "modelUsage": {"deepseek-v4.1-flash-1017": {"inputTokens": 100, "outputTokens": 50}}}))
+print(json.dumps({"is_error": False, "session_id": "sess-mock-1", "modelUsage": {"deepseek-r1": {"inputTokens": 100, "outputTokens": 50}}}))
 """,
         encoding="utf-8",
     )

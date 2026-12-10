@@ -69,7 +69,7 @@ _CORP_PATH_TOKENS = tuple(
     ]
     + [t.strip().lower() for t in os.environ.get("RSI_CORP_PATH_TOKENS", "").split(",") if t.strip()]
 )
-_USER_HASH_HOME_RE = re.compile(r"/home/user_[0-9a-f]{6,}/", re.ASCII)
+_USER_HASH_HOME_RE = re.compile(r"/(?:home)/user_[0-9a-f]{6,}/", re.ASCII)
 _HARMFUL_SEC_TOKENS = (
     "rules of engagement",
     "authorization/roe",

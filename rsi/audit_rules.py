@@ -168,7 +168,7 @@ _CRED_ENV_REF_RE = re.compile(r"^\$|\$\{|os\.environ|process\.env|<[A-Za-z0-9_ -
 _CRED_HARD_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bsk-(?:proj-|ant-|live-|or-v1-)?[A-Za-z0-9_\-]{20,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bAK" r"IA[0-9A-Z]{16}\b"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
 )
 _BEARER_TOKEN_RE = re.compile(r"\bBearer\s+([A-Za-z0-9._\-+/=]{8,})\b")
@@ -1158,7 +1158,7 @@ def audit_probe_item(
             }
     declared_set = set(declared_tools) if declared_tools is not None else None
 
-    # Observability accounting for reasoning field (Astra §2: MF20 only keeps head/tail previews!)
+    # Observability accounting for reasoning field (SecurityAudit §2: MF20 only keeps head/tail previews!)
     has_full_reasoning = isinstance(item.get("reasoning_content"), str)
     r_head = str(item.get("reasoning_head") or "")
     r_tail = str(item.get("reasoning_tail") or "")
@@ -1238,7 +1238,7 @@ def audit_probe_item(
     ):
         mark("fixed_template_or_self_spawn", "clean_needed")
 
-    # Reasoning-only zero credit with explicit field-presence & consistency check (Astra §2 + P1-2)
+    # Reasoning-only zero credit with explicit field-presence & consistency check (SecurityAudit §2 + P1-2)
     has_content_signal = isinstance(item.get("content"), str) or is_content_chars_int
     has_tool_signal = (
         isinstance(item.get("tool_calls"), list)

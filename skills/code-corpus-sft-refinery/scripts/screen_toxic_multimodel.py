@@ -255,7 +255,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--protocol", choices=["chat_completions", "responses"], default="chat_completions")
     parser.add_argument("--base-url", default=os.environ.get("LLM_BASE_URL") or "http://127.0.0.1:8000/v1")
-    parser.add_argument("--model", required=True, help="Screener model ID (e.g., deepseek-v4.1-flash-1017, kimi-k3.1-pro, gpt-6.2-astra)")
+    parser.add_argument("--model", required=True, help="Screener model ID (e.g., fast-nothink-screener, cross-family-judge)")
     parser.add_argument("--thinking-mode", choices=["thinking_disabled", "enable_thinking_false", "none", "low", "medium", "high"], default="thinking_disabled")
     parser.add_argument("--prompt-version", choices=["v1", "v2"], default="v2")
     parser.add_argument("--wrong-jsonl", type=Path, required=True)

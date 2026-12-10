@@ -39,7 +39,7 @@ def test_normal_code_reads_under_200k_do_not_false_alarm():
         "data_read_30m": 2,
         "code_read_30m": 33,
         "top_read_30m": ["README.md", 3],
-        "models": {"gemini-4-neon-medium": 4_400_000},
+        "models": {"gemini-2.5-flash": 4_400_000},
     }
     alerts = evaluate_alerts(_make_diag([sess]), DEFAULT_CONFIG)
     assert alerts == []
@@ -61,7 +61,7 @@ def test_data_log_naked_read_triggers_alert():
         "data_read_30m": 22,
         "code_read_30m": 3,
         "top_read_30m": ["train.log", 22],
-        "models": {"gemini-4-neon-medium": 5_000_000},
+        "models": {"gemini-2.5-flash": 5_000_000},
     }
     alerts = evaluate_alerts(_make_diag([sess]), DEFAULT_CONFIG)
     assert len(alerts) == 1
@@ -85,7 +85,7 @@ def test_over200k_merges_top_read_hint_and_suppresses_duplicate_code_read():
         "data_read_30m": 1,
         "code_read_30m": 89,
         "top_read_30m": ["team_runner_v5.py", 30],
-        "models": {"gemini-4-hydrogen-tiered-high": 18_000_000},
+        "models": {"gemini-2.5-pro": 18_000_000},
     }
     alerts = evaluate_alerts(_make_diag([sess]), DEFAULT_CONFIG)
     keys = [a["key"] for a in alerts]

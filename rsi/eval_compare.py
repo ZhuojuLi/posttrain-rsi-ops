@@ -9,7 +9,7 @@ performs three-layer automated comparison across Base, Champion (optional), and 
   Layer 2 (Concurrent Blind Judge): Anonymized 50/50 position-debiased pairwise judging over
            real 3D multi-view PNGs + raw observed runtime facts + divergent MF20 tool/text
            cases, with `--dispute-votes 3` majority revote and deterministic-vs-judge conflict
-           reconciliation. Default provider: `kimi` (`kimi-k3.1-pro`, 3D pool, vision + prompt
+           reconciliation. Default provider: `kimi` (`kimi-k2.5`, 3D pool, vision + prompt
            cache, `--workers 8`); explicit `--provider deepseek` supported with zero silent swap.
   Layer 3 (Dual-Baseline Verdict & Artifacts): Computes `vs_base` and `vs_champion` verdicts
            (`promote_ready` / `reject` / `inconclusive` — NEVER auto-mutates champions.json or
@@ -69,7 +69,7 @@ JUDGE_PROVIDERS: dict[str, dict[str, Any]] = {
         "key_vars": ("RSI_JUDGE_API_KEY", "LLM_API_KEY", "OPENAI_API_KEY"),
         "url_vars": ("RSI_JUDGE_BASE_URL", "LLM_BASE_URL", "OPENAI_BASE_URL"),
         "default_url": os.environ.get("LLM_BASE_URL", "http://127.0.0.1:8000/v1"),
-        "default_model": os.environ.get("RSI_KIMI_MODEL", "kimi-k3.1-pro"),
+        "default_model": os.environ.get("RSI_KIMI_MODEL", "kimi-k2.5"),
         "model_prefix": "kimi",
         "reasoning_effort": "medium",
         "mf20_reasoning_effort": "low",
@@ -80,7 +80,7 @@ JUDGE_PROVIDERS: dict[str, dict[str, Any]] = {
         "key_vars": ("RSI_JUDGE_API_KEY", "LLM_API_KEY", "OPENAI_API_KEY"),
         "url_vars": ("RSI_JUDGE_BASE_URL", "LLM_BASE_URL", "OPENAI_BASE_URL"),
         "default_url": os.environ.get("LLM_BASE_URL", "http://127.0.0.1:8000/v1"),
-        "default_model": os.environ.get("RSI_DEEPSEEK_MODEL", "deepseek-v4.1-flash-1017"),
+        "default_model": os.environ.get("RSI_DEEPSEEK_MODEL", "deepseek-r1"),
         "model_prefix": "deepseek",
         "reasoning_effort": None,
         "mf20_reasoning_effort": None,
@@ -1580,7 +1580,7 @@ def run_eval_compare(
 
 
 def run_self_test() -> dict[str, Any]:
-    """0-network offline self-test covering paired scoring, mock K3.1 vision judge, parity guard, and verdicts."""
+    """0-network offline self-test covering paired scoring, mock cross-family vision judge, parity guard, and verdicts."""
     checks: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="eval-compare-selftest-") as raw_tmp:
         tmp = Path(raw_tmp)
@@ -1664,7 +1664,7 @@ def run_self_test() -> dict[str, Any]:
                     "visual_b_zh": "ok" if b_nb else "blank",
                     "reason_zh": "clear render beats blank",
                 },
-                {"response_model": "kimi-k3.1-pro", "usage": {"prompt_tokens": 200, "cached_tokens": 120, "image_tokens": 100, "completion_tokens": 60, "total_tokens": 260}},
+                {"response_model": "kimi-k2.5", "usage": {"prompt_tokens": 200, "cached_tokens": 120, "image_tokens": 100, "completion_tokens": 60, "total_tokens": 260}},
                 None,
             )
 

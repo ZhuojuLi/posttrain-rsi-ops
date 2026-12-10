@@ -117,7 +117,7 @@ def downsample_points(points: list[dict[str, Any]], max_pts: int = 160) -> list[
     if len(points) <= max_pts:
         return points
     keep_idx: set[int] = {0, len(points) - 1}
-    # Preserve every null gap point and its immediate neighbors so chart breaks are never silently bridged (Astra P1-3)
+    # Preserve every null gap point and its immediate neighbors so chart breaks are never silently bridged (SecurityAudit P1-3)
     for i, pt in enumerate(points):
         if pt.get("value") is None:
             keep_idx.add(i)
